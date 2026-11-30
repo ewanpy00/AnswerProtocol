@@ -32,10 +32,20 @@ The RFC has no errors for invalid input. **Extension:**
 | `ERR 403 NOT_GROUP_LEADER` | `GROUP INVITE` by a non-leader |
 | `ERR 404 PLAYER_NOT_FOUND` | `GROUP INVITE` of an unknown player |
 | `ERR 429 RATE_LIMITED` | Command or chat limit exceeded |
+| `ERR 500 INTERNAL_ERROR` | Unexpected server failure |
+| `ERR 501 NOT_IMPLEMENTED` | Temporary: an RFC command without a handler yet. Must be gone before release |
+
+An empty line is answered with `ERR 400 BAD_SYNTAX`, so every line gets exactly
+one response.
 
 Clients must read the message text, not only the code.
 
-Username rule: 1–32 characters, Unicode letters and digits, `_` and `-`.
+Username rule: 1–32 characters, Unicode letters and digits, `_` and `-`
+(combining marks allowed after the first character). Names are unique without
+regard to case: `alice` and `Alice` cannot both be connected.
+
+A trailing `\r` is stripped, so telnet clients work. An unterminated line at
+disconnect is discarded.
 
 ## P3 — Code `404` is shared (Proposed, Ivan)
 
