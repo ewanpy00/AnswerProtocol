@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/ewanpy00/AnswerProtocol/server/events"
+	"github.com/ewanpy00/AnswerProtocol/server/game"
 	"github.com/ewanpy00/AnswerProtocol/server/session"
 )
 
@@ -21,31 +23,60 @@ func (e *ProtocolError) Line() string { return "ERR " + e.Error() }
 
 // Errors of RFC 42TAP and the extensions listed in docs/protocol-decisions.md.
 var (
-	ErrNameInUse = &ProtocolError{201, "NAME_IN_USE"}
+	ErrNameInUse        = &ProtocolError{201, "NAME_IN_USE"}
+	ErrNoExit           = &ProtocolError{301, "NO_EXIT"}
+	ErrNotInGroup       = &ProtocolError{401, "NOT_IN_GROUP"}
+	ErrAlreadyInGroup   = &ProtocolError{402, "ALREADY_IN_GROUP"}
+	ErrItemNotFound     = &ProtocolError{404, "ITEM_NOT_FOUND"}
+	ErrNotInInventory   = &ProtocolError{404, "ITEM_NOT_IN_INVENTORY"}
+	ErrNPCNotFound      = &ProtocolError{404, "NPC_NOT_FOUND"}
+	ErrConnectionFailed = &ProtocolError{900, "CONNECTION_FAILED"}
 
+	// Extensions.
 	ErrInvalidName          = &ProtocolError{202, "INVALID_NAME"}
 	ErrUnknownCommand       = &ProtocolError{400, "UNKNOWN_COMMAND"}
 	ErrBadSyntax            = &ProtocolError{400, "BAD_SYNTAX"}
 	ErrNotAuthenticated     = &ProtocolError{403, "NOT_AUTHENTICATED"}
 	ErrAlreadyAuthenticated = &ProtocolError{403, "ALREADY_AUTHENTICATED"}
+	ErrNotLeader            = &ProtocolError{403, "NOT_GROUP_LEADER"}
+	ErrNotInvited           = &ProtocolError{403, "NOT_INVITED"}
+	ErrPlayerNotFound       = &ProtocolError{404, "PLAYER_NOT_FOUND"}
+	ErrRateLimited          = &ProtocolError{429, "RATE_LIMITED"}
 	ErrInternal             = &ProtocolError{500, "INTERNAL_ERROR"}
 	// ErrNotImplemented is temporary, until every RFC command has a handler.
 	ErrNotImplemented = &ProtocolError{501, "NOT_IMPLEMENTED"}
 )
 
+var errorMap = []struct {
+	from error
+	to   *ProtocolError
+}{
+	{session.ErrNameInUse, ErrNameInUse},
+	{session.ErrInvalidName, ErrInvalidName},
+	{session.ErrAlreadyAuthenticated, ErrAlreadyAuthenticated},
+	{events.ErrNotInGroup, ErrNotInGroup},
+	{events.ErrAlreadyInGroup, ErrAlreadyInGroup},
+	{events.ErrNotLeader, ErrNotLeader},
+	{events.ErrNotInvited, ErrNotInvited},
+	{events.ErrPlayerNotFound, ErrPlayerNotFound},
+	{events.ErrSelfTarget, ErrBadSyntax},
+	{events.ErrBadScope, ErrBadSyntax},
+	{game.ErrItemNotFound, ErrItemNotFound},
+	{game.ErrNotInInventory, ErrNotInInventory},
+	{game.ErrNPCNotFound, ErrNPCNotFound},
+}
+
 // toProtocolError maps any error to the one sent to the client. The second
 // result is false for unexpected errors, which should be logged.
 func toProtocolError(err error) (*ProtocolError, bool) {
 	var pe *ProtocolError
-	switch {
-	case errors.As(err, &pe):
+	if errors.As(err, &pe) {
 		return pe, true
-	case errors.Is(err, session.ErrNameInUse):
-		return ErrNameInUse, true
-	case errors.Is(err, session.ErrInvalidName):
-		return ErrInvalidName, true
-	case errors.Is(err, session.ErrAlreadyAuthenticated):
-		return ErrAlreadyAuthenticated, true
+	}
+	for _, m := range errorMap {
+		if errors.Is(err, m.from) {
+			return m.to, true
+		}
 	}
 	return ErrInternal, false
 }

@@ -28,7 +28,7 @@ The RFC has no errors for invalid input. **Extension:**
 | `ERR 400 BAD_SYNTAX` | Missing or extra arguments, invalid UTF-8, control characters, line too long |
 | `ERR 403 NOT_AUTHENTICATED` | Any command except `CONNECT` and `QUIT` before `CONNECT` |
 | `ERR 403 ALREADY_AUTHENTICATED` | Second `CONNECT` |
-| `ERR 403 NOT_INVITED` | `GROUP JOIN` without an invitation |
+| `ERR 403 NOT_INVITED` | `GROUP JOIN` without an invitation (also when the named player has no group, so group membership is not revealed) |
 | `ERR 403 NOT_GROUP_LEADER` | `GROUP INVITE` by a non-leader |
 | `ERR 404 PLAYER_NOT_FOUND` | `GROUP INVITE` of an unknown player |
 | `ERR 429 RATE_LIMITED` | Command or chat limit exceeded |
@@ -57,27 +57,62 @@ Kept as in the RFC. Clients distinguish the cases by message text.
 uses the same keys. Short forms (`n`, `s`, …) exist only in the CLI client and
 are expanded before sending. Anything else returns `ERR 301 NO_EXIT`.
 
-## P5 — Group semantics (Proposed, Ivan)
+## P5 — Group semantics (Implemented, Ivan)
 
 - `GROUP CREATE` makes the sender the leader. Group IDs are `g1`, `g2`, …
 - Only the leader can invite. The target receives `EVT GROUP INVITE <leader>`.
-- `GROUP JOIN <leader-name>` (RFC syntax) requires a pending invitation.
+- `GROUP JOIN <leader-name>` (RFC syntax) requires a pending invitation to the
+  group of the named player. The name of any current member works, so an
+  invitation survives a change of leader only if the new leader re-invites (see
+  below).
+- Existing members receive `EVT GROUP JOIN <name>`. The newcomer receives the
+  same event after the `OK group=<id>` response.
+- `GROUP LEAVE` and a disconnect send `EVT GROUP LEAVE <name>` to the remaining
+  members. The leaver gets no event, only `OK`.
 - If the leader leaves or disconnects, the longest-standing member becomes
-  leader and pending invitations are cancelled.
+  leader and pending invitations are cancelled. There is no event for the
+  change; a non-leader who tries to invite gets `ERR 403 NOT_GROUP_LEADER`.
 - A group with no members is deleted.
 - A player belongs to at most one group (`ERR 402 ALREADY_IN_GROUP`).
+- `GROUP INVITE` of oneself is `ERR 400 BAD_SYNTAX`.
 
-## P10 — Limits (Proposed, Ivan)
+## Event delivery rules (Implemented, Ivan)
 
-Defaults, all configurable by server flags:
+The RFC does not say who receives what. We do this:
+
+- `CHAT`: the event goes to every member of the scope, **the sender included**
+  (as in the subject's example), after the `OK`.
+- `EVT ROOM PRESENCE ENTER/LEAVE` is never sent to the player it is about.
+  `MOVE` sends `LEAVE` to the old room and `ENTER` to the new one.
+- `EVT STATS players=<n>` goes to everyone when a player connects or
+  disconnects. A new player gets it right after the `OK connected`.
+- On disconnect the player's state is removed first (name, held items, group
+  membership); only then are the leave events sent.
+- Items held by a player who disconnects are put back into the room where they
+  disconnected.
+- A response always comes before the events that the same command causes for
+  the sender.
+
+## P8 — `TALK` response (Implemented as RFC, Ivan)
+
+The server answers `OK <text>` as in the RFC. The JSON form from the subject's
+example is not produced; our clients show whatever follows `OK`.
+
+## P10 — Limits (Implemented, Ivan)
+
+Defaults, configurable by flags (`-conns-per-min`, `-no-limits`):
 
 | Limit | Default | On excess |
 |-------|---------|-----------|
 | Line length, including `\n` | 1024 bytes | `ERR 400 BAD_SYNTAX`, rest of the line discarded |
-| Commands per client | burst 20, then 10/s | `ERR 429 RATE_LIMITED`, WARN log |
-| Chat messages per client | burst 5, then 1/s | `ERR 429 RATE_LIMITED`, WARN log |
-| New connections per IP | 30 per minute | Connection closed, WARN log |
-| Outgoing queue per client | 256 messages | Client disconnected, WARN log |
+| Commands per client | burst 20, then 10/s | `ERR 429 RATE_LIMITED`, WARN `rate_limited` (at most once per second per client) |
+| Chat messages per client | burst 5, then 1/s | `ERR 429 RATE_LIMITED`, WARN `rate_limited` |
+| 100 refusals in a row | — | WARN `abuse_detected`, client disconnected |
+| New connections per IP | 30 per minute | Connection closed, WARN `abuse_detected` (`rapid_connections`) |
+| Outgoing queue per client | 256 messages | Client disconnected, WARN `slow_client_dropped` |
+
+Idle or half-dead connections are detected by TCP keep-alive (Go enables it on
+accepted connections by default).
 
 ## Owned by User2 (to be filled)
 

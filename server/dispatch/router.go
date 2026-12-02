@@ -1,15 +1,40 @@
 package dispatch
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
+	"github.com/ewanpy00/AnswerProtocol/server/events"
+	"github.com/ewanpy00/AnswerProtocol/server/game"
 	"github.com/ewanpy00/AnswerProtocol/server/logging"
 	"github.com/ewanpy00/AnswerProtocol/server/netio"
 	"github.com/ewanpy00/AnswerProtocol/server/session"
 )
 
-const greeting = "OK hello proto=1"
+const (
+	greeting = "OK hello proto=1"
+
+	// abuseThreshold is the number of rate-limit violations in a row after
+	// which a client is disconnected.
+	abuseThreshold = 100
+	// limitedLogInterval keeps a flood from flooding the log as well.
+	limitedLogInterval = time.Second
+)
+
+// Default limits, see docs/protocol-decisions.md (P10).
+var (
+	DefaultCommandLimit = netio.Limit{Rate: 10, Burst: 20}
+	DefaultChatLimit    = netio.Limit{Rate: 1, Burst: 5}
+)
+
+// Options configures a Router. The zero value means no rate limits.
+type Options struct {
+	Commands netio.Limit
+	Chat     netio.Limit
+	// Now is the clock; time.Now if nil.
+	Now func() time.Time
+}
 
 // handlerFunc executes a command and returns the data of the OK response.
 type handlerFunc func(c *connection, args string) (string, error)
@@ -24,21 +49,33 @@ type route struct {
 type Router struct {
 	log     *logging.Logger
 	players *session.Registry
+	hub     *events.Hub
+	world   game.World
+	opts    Options
 	routes  map[string]route
 }
 
 // NewRouter returns a router with every command registered.
-func NewRouter(log *logging.Logger, players *session.Registry) *Router {
-	r := &Router{log: log, players: players}
-	r.routes = map[string]route{
-		"CONNECT": {handle: handleConnect, public: true},
-		"QUIT":    {handle: handleQuit, public: true},
+func NewRouter(log *logging.Logger, players *session.Registry, hub *events.Hub, world game.World, opts Options) *Router {
+	if opts.Now == nil {
+		opts.Now = time.Now
 	}
-	// Known commands whose handlers belong to later phases.
-	for _, name := range []string{
-		"LOOK", "MOVE", "CHAT", "WHO", "GROUP", "TAKE", "DROP",
-		"INVENTORY", "TALK", "ATTACK", "STATUS", "QUEST", "QUESTS",
-	} {
+	r := &Router{log: log, players: players, hub: hub, world: world, opts: opts}
+	r.routes = map[string]route{
+		"CONNECT":   {handle: handleConnect, public: true},
+		"QUIT":      {handle: handleQuit, public: true},
+		"LOOK":      {handle: handleLook},
+		"MOVE":      {handle: handleMove},
+		"CHAT":      {handle: handleChat},
+		"WHO":       {handle: handleWho},
+		"GROUP":     {handle: handleGroup},
+		"TAKE":      {handle: handleTake},
+		"DROP":      {handle: handleDrop},
+		"INVENTORY": {handle: handleInventory},
+		"TALK":      {handle: handleTalk},
+	}
+	// Known commands whose handlers belong to the combat and quest systems.
+	for _, name := range []string{"ATTACK", "STATUS", "QUEST", "QUESTS"} {
 		r.routes[name] = route{handle: handleNotImplemented}
 	}
 	return r
@@ -50,15 +87,30 @@ type connection struct {
 	client  *netio.Client
 	session *session.Session
 	opened  time.Time
+
+	joined bool // present in the hub
+	left   bool
+
+	commandBucket *netio.TokenBucket
+	chatBucket    *netio.TokenBucket
+	violations    int
+	abusive       bool
+	lastLimitedAt time.Time
+
+	// after holds work to do once the response to the current command has been
+	// queued, so that a client reads its response before related events.
+	after []func()
 }
 
 // Accept greets a new client. It is a netio.Handler.
 func (r *Router) Accept(client *netio.Client) netio.Conn {
 	c := &connection{
-		router:  r,
-		client:  client,
-		session: session.New(r.players),
-		opened:  time.Now(),
+		router:        r,
+		client:        client,
+		session:       session.New(r.players),
+		opened:        r.opts.Now(),
+		commandBucket: netio.NewTokenBucket(r.opts.Commands, r.opts.Now),
+		chatBucket:    netio.NewTokenBucket(r.opts.Chat, r.opts.Now),
 	}
 	r.log.Info("client_connected", "conn", client.ID(), "addr", client.RemoteAddr())
 	c.send(greeting)
@@ -67,6 +119,13 @@ func (r *Router) Accept(client *netio.Client) netio.Conn {
 
 // Line implements netio.Conn. Every line gets exactly one response.
 func (c *connection) Line(line string, lineErr error) {
+	c.after = nil
+	if !c.commandBucket.Allow() {
+		c.rejectFlood()
+		return
+	}
+	c.violations = 0
+
 	if lineErr != nil {
 		c.router.log.Warn("invalid_input", c.fields("reason", lineErr.Error())...)
 		c.send(ErrBadSyntax.Line())
@@ -80,9 +139,13 @@ func (c *connection) Line(line string, lineErr error) {
 			c.router.log.Error("handler_failed", c.fields("line", line, "error", err.Error())...)
 		}
 		c.send(pe.Line())
+		c.closeIfAbusive()
 		return
 	}
 	c.send(strings.TrimSuffix("OK "+data, " "))
+	for _, f := range c.after {
+		f()
+	}
 
 	// The connection closes once the response is queued.
 	if c.session.State() == session.Terminated {
@@ -108,14 +171,68 @@ func (c *connection) execute(line string) (string, error) {
 	return rt.handle(c, cmd.Args)
 }
 
+// rejectFlood answers a line that exceeds the command rate limit. The line is
+// not parsed or logged individually.
+func (c *connection) rejectFlood() {
+	c.client.Send(ErrRateLimited.Line())
+	c.noteViolation("commands")
+	c.closeIfAbusive()
+}
+
+// limitChat is called by the chat handler; it returns the error to report.
+func (c *connection) limitChat() error {
+	if c.chatBucket.Allow() {
+		return nil
+	}
+	c.noteViolation("chat")
+	return ErrRateLimited
+}
+
+func (c *connection) noteViolation(kind string) {
+	c.violations++
+	now := c.router.opts.Now()
+	if c.lastLimitedAt.IsZero() || now.Sub(c.lastLimitedAt) >= limitedLogInterval {
+		c.lastLimitedAt = now
+		c.router.log.Warn("rate_limited", c.fields("limit", kind, "violations", c.violations)...)
+	}
+	if c.violations >= abuseThreshold {
+		c.abusive = true
+	}
+}
+
+func (c *connection) closeIfAbusive() {
+	if c.abusive {
+		c.router.log.Warn("abuse_detected", c.fields("action", "disconnect", "violations", c.violations)...)
+		c.client.Close("abuse")
+	}
+}
+
+// leave removes the player's state: first the session name, then the items, and
+// only then the hub, whose leave events must come last.
+func (c *connection) leave() {
+	if c.left {
+		return
+	}
+	c.left = true
+	c.session.Terminate()
+	if !c.joined {
+		return
+	}
+	name := c.session.Name()
+	room, _ := c.router.hub.Room(name)
+	for _, id := range c.router.world.RemovePlayer(name, room) {
+		c.router.log.Info("item_dropped", "player", name, "item", id, "room", room, "cause", "disconnect")
+	}
+	c.router.hub.Leave(name)
+}
+
 // Closed implements netio.Conn.
 func (c *connection) Closed() {
-	// Player state is removed first; leave events must come after this.
-	c.session.Terminate()
+	c.leave()
 	c.router.log.Info("client_disconnected", c.fields(
 		"addr", c.client.RemoteAddr(),
 		"reason", c.client.CloseReason(),
-		"duration_ms", time.Since(c.opened).Milliseconds(),
+		"duration_ms", c.router.opts.Now().Sub(c.opened).Milliseconds(),
 	)...)
 	if c.client.CloseReason() == netio.ReasonQueueFull {
 		c.router.log.Warn("slow_client_dropped", c.fields()...)
@@ -137,4 +254,17 @@ func (c *connection) send(line string) {
 // fields prefixes log arguments with the identity of the connection.
 func (c *connection) fields(args ...any) []any {
 	return append([]any{"conn", c.client.ID(), "player", c.session.Name()}, args...)
+}
+
+// currentRoom returns the room of the player and its snapshot.
+func (c *connection) currentRoom() (string, game.RoomView, error) {
+	id, ok := c.router.hub.Room(c.session.Name())
+	if !ok {
+		return "", game.RoomView{}, ErrPlayerNotFound
+	}
+	view, ok := c.router.world.Room(id)
+	if !ok {
+		return "", game.RoomView{}, fmt.Errorf("player %q is in unknown room %q", c.session.Name(), id)
+	}
+	return id, view, nil
 }

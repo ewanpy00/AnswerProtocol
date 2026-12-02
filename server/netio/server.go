@@ -23,6 +23,12 @@ type Handler func(*Client) Conn
 
 // Server accepts TCP connections and runs a reader and a writer for each.
 type Server struct {
+	// Admit, if set, is asked about every new connection. A connection it
+	// refuses is closed at once. Set it before Serve.
+	Admit func(net.Addr) bool
+	// OnReject, if set, is told about every refused connection.
+	OnReject func(net.Addr)
+
 	handler Handler
 	onError func(error)
 
@@ -65,6 +71,13 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 			continue
 		}
 		delay = 0
+		if s.Admit != nil && !s.Admit(conn.RemoteAddr()) {
+			if s.OnReject != nil {
+				s.OnReject(conn.RemoteAddr())
+			}
+			_ = conn.Close()
+			continue
+		}
 		s.start(conn)
 	}
 }

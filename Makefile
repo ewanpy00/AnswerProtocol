@@ -4,7 +4,8 @@ LINTER := $(BIN)/golangci-lint-$(GOLANGCI_VERSION)
 
 ADDR ?= :4242
 SERVER ?= localhost:4242
-WORLD ?= world/world.yaml
+NAME ?=
+WORLD ?= demo
 
 .PHONY: help install build run-server run-client run-client-gui lint fmt test clean
 
@@ -26,8 +27,8 @@ build: ## Build server and both clients into bin/
 run-server: ## Run the server (ADDR=, WORLD=)
 	go run ./server -addr $(ADDR) -world $(WORLD)
 
-run-client: ## Run the CLI client (SERVER=)
-	go run ./client/cli -addr $(SERVER)
+run-client: ## Run the CLI client (SERVER=, NAME=)
+	go run ./client/cli -addr $(SERVER) $(if $(NAME),-name $(NAME))
 
 run-client-gui: ## Run the GUI client (SERVER=)
 	go run ./client/gui -addr $(SERVER)
