@@ -1,0 +1,248 @@
+# Ashwick Hollow: the TAP game world.
+#
+# Format (validated by server/world at start-up):
+#   world      start room, respawn (safe) room
+#   locations  rooms; exits use north/south/east/west/up/down; items and npcs
+#              list what spawns there, a repeated key spawns another instance
+#   items      item types; obtainable items spawn in rooms, the others are
+#              only handed out as quest rewards
+#   npcs       NPC types; role is dialogue, quest_giver or enemy
+#   quests     objective type is fetch, defeat or deliver
+#
+# Canonical IDs on the wire are "loc.<key>", "item.<key>" and "npc.<key>". A
+# second instance of the same type gets "item.<key>.2", and so on.
+#
+# Map (north is up):
+#
+#                tavern ---- garden
+#                  |           |
+#    chapel ---- square ---- market
+#      | (down)    |           |
+#    crypt       gate        smithy
+#                  |           |
+#                 road ----- clearing ---- den
+#
+# Loops: square-tavern-garden-market and square-gate-road-clearing-smithy-market.
+# Optional branches: chapel -> crypt and clearing -> den.
+
+world:
+  name: "Ashwick Hollow"
+  start: square
+  respawn: chapel
+
+locations:
+  square:
+    name: "Village Square"
+    description: "Cobblestone paths meet around a dry stone well. The tavern lies to the north, the market to the east, the chapel to the west and the south gate beyond."
+    exits:
+      north: tavern
+      east: market
+      west: chapel
+      south: gate
+
+  tavern:
+    name: "The Crooked Lantern"
+    description: "A low-beamed tavern that smells of smoke and stew. A back door opens east onto the herb garden."
+    exits:
+      south: square
+      east: garden
+    items: [ale]
+    npcs: [innkeeper]
+
+  garden:
+    name: "Herb Garden"
+    description: "Neat rows of sage and thyme behind the tavern. A gravel path runs south to the market."
+    exits:
+      west: tavern
+      south: market
+    items: [herb, herb]
+
+  market:
+    name: "Market Row"
+    description: "Canvas stalls crowd a narrow street. The ring of a hammer carries up from the forge to the south."
+    exits:
+      north: garden
+      west: square
+      south: smithy
+    items: [bread, letter]
+    npcs: [merchant]
+
+  chapel:
+    name: "Old Chapel"
+    description: "Candlelight flickers over worn pews. Nothing hostile has ever crossed this threshold. Stone steps lead down into the dark."
+    exits:
+      east: square
+      down: crypt
+    npcs: [priest]
+
+  crypt:
+    name: "Chapel Crypt"
+    description: "Cold niches line the walls, and something rattles between the coffins. The steps climb back up to the chapel."
+    exits:
+      up: chapel
+    items: [lantern]
+    npcs: [skeleton]
+
+  gate:
+    name: "South Gate"
+    description: "A timber gate in the village palisade. The forest road winds away to the south."
+    exits:
+      north: square
+      south: road
+    npcs: [guard]
+
+  road:
+    name: "Forest Road"
+    description: "A rutted road under tall pines. Something scurries in the ditch. A clearing opens to the east."
+    exits:
+      north: gate
+      east: clearing
+    npcs: [rat]
+
+  clearing:
+    name: "Moonlit Clearing"
+    description: "Pale grass in a ring of birches. A trail climbs north to the back of the forge, and a low growl comes from the east."
+    exits:
+      west: road
+      north: smithy
+      east: den
+    items: [herb]
+
+  smithy:
+    name: "Blacksmith's Forge"
+    description: "Heat rolls off a glowing forge. A door leads north to the market and a trail runs south into the forest."
+    exits:
+      north: market
+      south: clearing
+    npcs: [smith]
+
+  den:
+    name: "Wolf Den"
+    description: "A hollow under the roots of a fallen oak, littered with bones. The only way out is back west."
+    exits:
+      west: clearing
+    npcs: [wolf]
+
+items:
+  herb:
+    name: "Healing Herb"
+    description: "A sprig of silverleaf. The innkeeper brews it into a strong tonic."
+    obtainable: true
+  ale:
+    name: "Frothy Ale"
+    description: "A mug of the Crooked Lantern's house brew."
+    obtainable: true
+  bread:
+    name: "Loaf of Bread"
+    description: "Still warm from the baker's oven."
+    obtainable: true
+  letter:
+    name: "Sealed Letter"
+    description: "A letter closed with green wax, addressed to Brother Aldric."
+    obtainable: true
+  lantern:
+    name: "Old Lantern"
+    description: "A dented brass lantern that still holds a little oil."
+    obtainable: true
+  potion:
+    name: "Healing Potion"
+    description: "A red tonic brewed from silverleaf."
+    obtainable: false
+  sword:
+    name: "Iron Sword"
+    description: "A plain, well-balanced blade from the village forge."
+    obtainable: false
+  coin:
+    name: "Silver Coin"
+    description: "A worn coin stamped with the old king's face."
+    obtainable: false
+
+npcs:
+  guard:
+    name: "Village Guard"
+    description: "A stern guard leaning on a spear."
+    role: dialogue
+    dialogue:
+      - "Stay safe, traveler."
+      - "Wolves have been bold this season. Keep to the road."
+      - "The smith pays well for anyone who can deal with them."
+  priest:
+    name: "Brother Aldric"
+    description: "A quiet monk in a grey habit."
+    role: dialogue
+    dialogue:
+      - "Rest here, child. No harm comes inside these walls."
+      - "Do not go down to the crypt without a light."
+  innkeeper:
+    name: "Innkeeper Marta"
+    description: "A broad-shouldered woman polishing a tankard."
+    role: quest_giver
+    dialogue:
+      - "Welcome to the Crooked Lantern!"
+      - "My tonic needs silverleaf. The garden out back has some."
+  merchant:
+    name: "Merchant Tilda"
+    description: "A sharp-eyed trader counting coins."
+    role: quest_giver
+    dialogue:
+      - "Fine goods, fair prices!"
+      - "I have a letter for the chapel, if you are heading that way."
+  smith:
+    name: "Blacksmith Oren"
+    description: "A soot-covered smith hammering a horseshoe."
+    role: quest_giver
+    dialogue:
+      - "Mind the sparks."
+      - "That grey wolf took two of my goats. I want it gone."
+  rat:
+    name: "Giant Rat"
+    description: "A rat the size of a dog, with yellow teeth."
+    role: enemy
+    dialogue: ["Squeak!"]
+    stats:
+      hp: 12
+      attack: 3
+  wolf:
+    name: "Grey Wolf"
+    description: "A lean wolf with a torn ear and hungry eyes."
+    role: enemy
+    dialogue: ["Grrrr..."]
+    stats:
+      hp: 30
+      attack: 6
+  skeleton:
+    name: "Restless Skeleton"
+    description: "Old bones held together by spite."
+    role: enemy
+    dialogue: ["*rattle*"]
+    stats:
+      hp: 45
+      attack: 9
+
+quests:
+  fetch_herbs:
+    name: "Silverleaf Tonic"
+    giver: innkeeper
+    description: "Bring me 3 healing herbs"
+    objective:
+      type: fetch
+      item: herb
+      count: 3
+    reward: potion
+  defeat_wolf:
+    name: "The Goat Thief"
+    giver: smith
+    description: "Defeat the grey wolf in its den east of the clearing"
+    objective:
+      type: defeat
+      npc: wolf
+    reward: sword
+  deliver_letter:
+    name: "A Letter for the Chapel"
+    giver: merchant
+    description: "Take the sealed letter to Brother Aldric at the chapel"
+    objective:
+      type: deliver
+      item: letter
+      to: priest
+    reward: coin

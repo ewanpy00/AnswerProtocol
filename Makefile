@@ -5,7 +5,7 @@ LINTER := $(BIN)/golangci-lint-$(GOLANGCI_VERSION)
 ADDR ?= :4242
 SERVER ?= localhost:4242
 NAME ?=
-WORLD ?= demo
+WORLD ?= world/world.yaml
 
 .PHONY: help install build run-server run-client run-client-gui lint fmt test clean
 

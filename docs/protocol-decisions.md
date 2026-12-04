@@ -114,6 +114,33 @@ Defaults, configurable by flags (`-conns-per-min`, `-no-limits`):
 Idle or half-dead connections are detected by TCP keep-alive (Go enables it on
 accepted connections by default).
 
+## World data (Proposed, User2)
+
+Format and rules of `world/world.yaml`; enforced by `server/world` at start-up.
+
+- **IDs.** YAML keys are short (`herb`); on the wire they become `loc.<key>`,
+  `item.<key>` and `npc.<key>`, as in the RFC examples.
+- **Unique instances.** Every item and NPC in a room is its own instance. The
+  first of a type is `item.herb`, the next ones `item.herb.2`, `item.herb.3`
+  (numbered in room key order). Quest rewards are new instances created when
+  handed out.
+- **References.** `TAKE`, `DROP` and `TALK` accept the instance ID, the type ID
+  (`item.herb`), the type key (`herb`) or the display name (`Healing Herb`),
+  case-insensitive, with repeated spaces ignored. When several instances
+  match, an exact instance ID wins, otherwise the lowest number. Two types
+  with the same display name are rejected, so a name is never ambiguous.
+- **Obtainable.** `obtainable: true` items spawn in rooms. `obtainable: false`
+  items are quest rewards only and may not be placed in rooms. Once a player
+  holds one it behaves like any other item (it can be dropped and taken).
+- **Dialogue.** `TALK` returns the NPC's lines in turn and starts over after
+  the last one. Every NPC has at least one line, enemies included.
+- **Map.** Exits use the P4 directions. Every room must be reachable from the
+  start room and lead back to it, so no player can get stuck. The respawn room
+  may hold no enemy.
+- **Validation.** Unknown fields, broken references, unreachable rooms,
+  impossible quests (for example fetching more items than spawn) and unused
+  definitions are errors; all of them are reported at once.
+
 ## Owned by User2 (to be filled)
 
 - P6 — combat events

@@ -19,6 +19,7 @@ import (
 	"github.com/ewanpy00/AnswerProtocol/server/logging"
 	"github.com/ewanpy00/AnswerProtocol/server/netio"
 	"github.com/ewanpy00/AnswerProtocol/server/session"
+	"github.com/ewanpy00/AnswerProtocol/server/world"
 )
 
 func main() {
@@ -30,7 +31,7 @@ func main() {
 
 func run() error {
 	addr := flag.String("addr", ":4242", "TCP address to listen on")
-	worldPath := flag.String("world", "demo", `world to load: "demo" (built in) or a YAML file (loader not implemented yet)`)
+	worldPath := flag.String("world", "world/world.yaml", `world to load: a YAML file, or "demo" for the small built-in test world`)
 	logFile := flag.String("log-file", "", "also append all log records to this file")
 	connsPerMin := flag.Int("conns-per-min", 30, "new connections allowed per IP per minute")
 	noLimits := flag.Bool("no-limits", false, "disable all rate limits (for load tests)")
@@ -48,7 +49,7 @@ func run() error {
 	log := logging.New(out, errOut, logging.DefaultBuffer)
 	defer log.Close()
 
-	world, err := loadWorld(*worldPath)
+	gameWorld, err := loadWorld(*worldPath, log)
 	if err != nil {
 		return err
 	}
@@ -66,7 +67,7 @@ func run() error {
 	if !*noLimits {
 		opts.Commands, opts.Chat = dispatch.DefaultCommandLimit, dispatch.DefaultChatLimit
 	}
-	router := dispatch.NewRouter(log, session.NewRegistry(), events.NewHub(), world, opts)
+	router := dispatch.NewRouter(log, session.NewRegistry(), events.NewHub(), gameWorld, opts)
 	server := netio.NewServer(router.Accept, func(err error) {
 		log.Error("accept_failed", "error", err.Error())
 	})
@@ -81,11 +82,21 @@ func run() error {
 	return err
 }
 
-// loadWorld returns the world to play in. The YAML loader belongs to the world
-// package (User2) and plugs in here.
-func loadWorld(path string) (game.World, error) {
+// loadWorld returns the world to play in: the YAML file at path, or the
+// built-in demo world. A world file that fails validation stops the server.
+func loadWorld(path string, log *logging.Logger) (game.World, error) {
 	if path == "demo" {
 		return demoworld.New(), nil
 	}
-	return nil, fmt.Errorf("world %q: YAML loader not implemented yet, use -world demo", path)
+	w, err := world.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	s := w.Summary()
+	log.Info("world_loaded", "path", path, "name", w.Name(), "rooms", s.Rooms,
+		"item_types", s.ItemTypes, "items", s.Items, "npcs", s.NPCs, "quests", s.Quests)
+	if err := w.CheckRequirements(); err != nil {
+		log.Warn("world_below_requirements", "path", path, "error", err.Error())
+	}
+	return w, nil
 }

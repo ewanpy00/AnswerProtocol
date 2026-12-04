@@ -21,9 +21,24 @@ Defined in `server/game/world.go` as the `game.World` interface:
 must be safe for concurrent use. The dispatcher turns the sentinel errors into
 protocol errors, so the world never formats wire text.
 
-Until the YAML loader exists the server runs `server/demoworld`, a small
-hard-coded implementation (`-world demo`, the default). User2's loader replaces
-it in `loadWorld` in `server/main.go`; `demoworld` can then be deleted.
+The implementation is `server/world`: `world.Load(path)` reads and validates
+a YAML file (default `world/world.yaml`) and returns a `*world.World`. The server
+refuses to start if validation fails. `-world demo` still selects
+`server/demoworld`, the small hard-coded world the integration tests in `tests/`
+are written against.
+
+`*world.World` has extra methods for the combat and quest systems:
+
+| Method | Purpose |
+|--------|---------|
+| `SafeRoom() string` | Respawn room; the validator guarantees no enemy is there |
+| `FindNPC(room, ref) (NPC, error)` | NPC instance with type, role, HP and attack; `game.ErrNPCNotFound` |
+| `ItemType(itemID) (ItemType, bool)` | Type of an item instance |
+| `Count(player, type) int` | How many items of a type the player holds |
+| `Give(player, type) (itemID, error)` | New instance in the inventory (quest reward) |
+| `Consume(player, type, n) ([]itemID, error)` | Remove n items atomically, or none (quest hand-in) |
+| `Quest(id)`, `Quests()`, `QuestsFrom(npcType)` | Quest definitions from the world file |
+| `CheckRequirements() error` | Subject minimums (rooms, loop, branch, roles, items, quests) |
 
 Not yet in the interface (User2 adds them with combat and quests): `ATTACK`,
 `STATUS`, `QUEST`, `QUESTS` currently answer `ERR 501 NOT_IMPLEMENTED`, and the
