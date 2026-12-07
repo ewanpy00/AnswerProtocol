@@ -30,24 +30,32 @@ var directions = map[string]string{
 // aliases maps a friendly word to the RFC command it starts. The rest of the
 // line is passed on unchanged.
 var aliases = map[string]string{
-	"l":      "LOOK",
-	"look":   "LOOK",
-	"i":      "INVENTORY",
-	"inv":    "INVENTORY",
-	"say":    "CHAT ROOM",
-	"shout":  "CHAT GLOBAL",
-	"global": "CHAT GLOBAL",
-	"party":  "CHAT GROUP",
-	"get":    "TAKE",
-	"take":   "TAKE",
-	"drop":   "DROP",
-	"talk":   "TALK",
-	"attack": "ATTACK",
-	"kill":   "ATTACK",
-	"invite": "GROUP INVITE",
-	"join":   "GROUP JOIN",
-	"leave":  "GROUP LEAVE",
-	"exit":   "QUIT",
+	"l":       "LOOK",
+	"look":    "LOOK",
+	"i":       "INVENTORY",
+	"inv":     "INVENTORY",
+	"say":     "CHAT ROOM",
+	"shout":   "CHAT GLOBAL",
+	"global":  "CHAT GLOBAL",
+	"party":   "CHAT GROUP",
+	"get":     "TAKE",
+	"take":    "TAKE",
+	"drop":    "DROP",
+	"talk":    "TALK",
+	"attack":  "ATTACK",
+	"kill":    "ATTACK",
+	"defend":  "DEFEND",
+	"block":   "DEFEND",
+	"flee":    "FLEE",
+	"run":     "FLEE",
+	"use":     "USE",
+	"hp":      "STATUS",
+	"ask":     "QUEST",
+	"journal": "QUESTS",
+	"invite":  "GROUP INVITE",
+	"join":    "GROUP JOIN",
+	"leave":   "GROUP LEAVE",
+	"exit":    "QUIT",
 }
 
 // translate turns what the user typed into an RFC command. Anything it does not
@@ -85,5 +93,7 @@ Items:     take <item>         drop <item>
 People:    talk <npc>          who
 Chat:      say <text> (room)   shout <text> (global)   party <text> (group)
 Groups:    group create        invite <player>   join <leader>   leave
-Other:     attack <npc>   status   quest <npc>   quests   quit
+Combat:    attack <npc>   defend   flee   use <item>   status (hp)
+Quests:    quest <npc> (ask): accept or hand in   quests (journal)
+Other:     quit
 Anything else is sent to the server as a raw RFC 42TAP command.`

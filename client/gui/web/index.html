@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Answer Protocol</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <form id="login">
+    <label>Server <input id="server" required></label>
+    <label>Name <input id="name" required maxlength="32"></label>
+    <button>Connect</button>
+  </form>
+  <button id="quit" data-cmd="QUIT" disabled>QUIT</button>
+  <span id="state">Not connected</span>
+  <span class="counters">In room: <b id="roomCount">-</b> · On server: <b id="serverCount">-</b></span>
+  <span class="counters">HP <meter id="hpBar" min="0" max="100" value="0"></meter> <b id="hp">-</b></span>
+</header>
+
+<div id="invite" hidden><span id="inviteText"></span> <button id="acceptInvite">Join group</button></div>
+
+<fieldset id="game" disabled>
+<main>
+  <section class="room">
+    <h1 id="roomName">-</h1>
+    <p id="roomDesc"></p>
+    <h2>Exits (MOVE)</h2>
+    <div id="exits" class="row"></div>
+    <h2>Players here</h2>
+    <ul id="players"></ul>
+    <h2>NPCs</h2>
+    <ul id="npcs"></ul>
+    <h2>Items here</h2>
+    <ul id="items"></ul>
+  </section>
+
+  <section>
+    <h2>Inventory</h2>
+    <ul id="inventory"></ul>
+    <h2>Actions</h2>
+    <div class="row">
+      <button data-cmd="LOOK">LOOK</button>
+      <button data-cmd="INVENTORY">INVENTORY</button>
+      <button data-cmd="STATUS">STATUS</button>
+      <button data-cmd="QUESTS">QUESTS</button>
+      <button data-cmd="WHO">WHO</button>
+      <button data-cmd="DEFEND">DEFEND</button>
+      <button data-cmd="FLEE">FLEE</button>
+    </div>
+    <h2>By name or ID</h2>
+    <input id="target" placeholder="e.g. Healing Herb or item.herb">
+    <div class="row">
+      <button data-target="TAKE">TAKE</button>
+      <button data-target="DROP">DROP</button>
+      <button data-target="TALK">TALK</button>
+      <button data-target="ATTACK">ATTACK</button>
+      <button data-target="QUEST">QUEST</button>
+      <button data-target="USE">USE</button>
+    </div>
+    <h2>Group</h2>
+    <input id="player" placeholder="player to invite, or leader to join">
+    <div class="row">
+      <button data-cmd="GROUP CREATE">CREATE</button>
+      <button data-player="GROUP INVITE">INVITE</button>
+      <button data-player="GROUP JOIN">JOIN</button>
+      <button data-cmd="GROUP LEAVE">LEAVE</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Dialogue and quests</h2>
+    <div id="dialogue" class="box"></div>
+    <h2>Chat</h2>
+    <div id="tabs" class="row">
+      <button data-tab="GLOBAL" class="on">Global</button>
+      <button data-tab="ROOM">Room</button>
+      <button data-tab="GROUP">Group</button>
+    </div>
+    <div id="chat-GLOBAL" class="box"></div>
+    <div id="chat-ROOM" class="box" hidden></div>
+    <div id="chat-GROUP" class="box" hidden></div>
+    <form id="say"><input id="message" placeholder="message to the selected tab"><button>Send</button></form>
+  </section>
+</main>
+
+<section class="logs">
+  <h2>Log</h2>
+  <div id="log" class="box"></div>
+  <form id="raw"><input id="rawLine" placeholder="raw protocol command"><button>Send</button></form>
+</section>
+</fieldset>
+<script src="app.js"></script>
+</body>
+</html>

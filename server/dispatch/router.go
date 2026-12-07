@@ -2,14 +2,19 @@ package dispatch
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/ewanpy00/AnswerProtocol/server/combat"
 	"github.com/ewanpy00/AnswerProtocol/server/events"
 	"github.com/ewanpy00/AnswerProtocol/server/game"
 	"github.com/ewanpy00/AnswerProtocol/server/logging"
 	"github.com/ewanpy00/AnswerProtocol/server/netio"
+	"github.com/ewanpy00/AnswerProtocol/server/quest"
 	"github.com/ewanpy00/AnswerProtocol/server/session"
+	"github.com/ewanpy00/AnswerProtocol/server/world"
 )
 
 const (
@@ -34,6 +39,8 @@ type Options struct {
 	Chat     netio.Limit
 	// Now is the clock; time.Now if nil.
 	Now func() time.Time
+	// Roll returns a number in [0,n) for combat; random if nil.
+	Roll func(n int) int
 }
 
 // handlerFunc executes a command and returns the data of the OK response.
@@ -50,17 +57,30 @@ type Router struct {
 	log     *logging.Logger
 	players *session.Registry
 	hub     *events.Hub
-	world   game.World
+	world   *world.World
+	combat  *combat.System
+	quests  *quest.System
 	opts    Options
 	routes  map[string]route
+
+	// mu makes commands and disconnects run one at a time, so game rules never
+	// see a half-applied change. Nothing under it blocks: sends and log
+	// records are only queued.
+	mu sync.Mutex
 }
 
 // NewRouter returns a router with every command registered.
-func NewRouter(log *logging.Logger, players *session.Registry, hub *events.Hub, world game.World, opts Options) *Router {
+func NewRouter(log *logging.Logger, players *session.Registry, hub *events.Hub, w *world.World, opts Options) *Router {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	r := &Router{log: log, players: players, hub: hub, world: world, opts: opts}
+	if opts.Roll == nil {
+		opts.Roll = rand.IntN
+	}
+	r := &Router{
+		log: log, players: players, hub: hub, world: w, opts: opts,
+		combat: combat.New(w, opts.Roll), quests: quest.New(w),
+	}
 	r.routes = map[string]route{
 		"CONNECT":   {handle: handleConnect, public: true},
 		"QUIT":      {handle: handleQuit, public: true},
@@ -73,10 +93,13 @@ func NewRouter(log *logging.Logger, players *session.Registry, hub *events.Hub, 
 		"DROP":      {handle: handleDrop},
 		"INVENTORY": {handle: handleInventory},
 		"TALK":      {handle: handleTalk},
-	}
-	// Known commands whose handlers belong to the combat and quest systems.
-	for _, name := range []string{"ATTACK", "STATUS", "QUEST", "QUESTS"} {
-		r.routes[name] = route{handle: handleNotImplemented}
+		"ATTACK":    {handle: handleAttack},
+		"DEFEND":    {handle: handleDefend},
+		"FLEE":      {handle: handleFlee},
+		"USE":       {handle: handleUse},
+		"STATUS":    {handle: handleStatus},
+		"QUEST":     {handle: handleQuest},
+		"QUESTS":    {handle: handleQuests},
 	}
 	return r
 }
@@ -119,8 +142,11 @@ func (r *Router) Accept(client *netio.Client) netio.Conn {
 
 // Line implements netio.Conn. Every line gets exactly one response.
 func (c *connection) Line(line string, lineErr error) {
+	c.router.mu.Lock()
+	defer c.router.mu.Unlock()
 	c.after = nil
 	if !c.commandBucket.Allow() {
+		c.router.log.Info("command_refused", c.fields("line", line)...)
 		c.rejectFlood()
 		return
 	}
@@ -207,8 +233,9 @@ func (c *connection) closeIfAbusive() {
 	}
 }
 
-// leave removes the player's state: first the session name, then the items, and
-// only then the hub, whose leave events must come last.
+// leave removes the player's state: game state and items first, and last the
+// hub, which forgets the player before it sends the leave events. The caller
+// holds the router lock, so nobody can take over the name halfway.
 func (c *connection) leave() {
 	if c.left {
 		return
@@ -220,6 +247,8 @@ func (c *connection) leave() {
 	}
 	name := c.session.Name()
 	room, _ := c.router.hub.Room(name)
+	c.router.combat.Remove(name)
+	c.router.quests.Remove(name)
 	for _, id := range c.router.world.RemovePlayer(name, room) {
 		c.router.log.Info("item_dropped", "player", name, "item", id, "room", room, "cause", "disconnect")
 	}
@@ -228,6 +257,8 @@ func (c *connection) leave() {
 
 // Closed implements netio.Conn.
 func (c *connection) Closed() {
+	c.router.mu.Lock()
+	defer c.router.mu.Unlock()
 	c.leave()
 	c.router.log.Info("client_disconnected", c.fields(
 		"addr", c.client.RemoteAddr(),

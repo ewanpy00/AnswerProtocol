@@ -15,6 +15,7 @@ import (
 	"github.com/ewanpy00/AnswerProtocol/server/logging"
 	"github.com/ewanpy00/AnswerProtocol/server/netio"
 	"github.com/ewanpy00/AnswerProtocol/server/session"
+	"github.com/ewanpy00/AnswerProtocol/server/world"
 )
 
 // Config tunes the server. The zero value means no limits.
@@ -22,6 +23,8 @@ type Config struct {
 	Router dispatch.Options
 	// ConnLimiter, if set, limits connections per IP.
 	ConnLimiter *netio.ConnLimiter
+	// World is the world to play in; the demo world if nil.
+	World *world.World
 }
 
 // Server is a running test server.
@@ -42,7 +45,11 @@ func Start(t *testing.T, cfg Config) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router := dispatch.NewRouter(log, players, hub, demoworld.New(), cfg.Router)
+	w := cfg.World
+	if w == nil {
+		w = demoworld.New()
+	}
+	router := dispatch.NewRouter(log, players, hub, w, cfg.Router)
 	server := netio.NewServer(router.Accept, func(err error) { t.Log(err) })
 	if cfg.ConnLimiter != nil {
 		server.Admit = cfg.ConnLimiter.Admit

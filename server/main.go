@@ -15,7 +15,6 @@ import (
 	"github.com/ewanpy00/AnswerProtocol/server/demoworld"
 	"github.com/ewanpy00/AnswerProtocol/server/dispatch"
 	"github.com/ewanpy00/AnswerProtocol/server/events"
-	"github.com/ewanpy00/AnswerProtocol/server/game"
 	"github.com/ewanpy00/AnswerProtocol/server/logging"
 	"github.com/ewanpy00/AnswerProtocol/server/netio"
 	"github.com/ewanpy00/AnswerProtocol/server/session"
@@ -84,7 +83,7 @@ func run() error {
 
 // loadWorld returns the world to play in: the YAML file at path, or the
 // built-in demo world. A world file that fails validation stops the server.
-func loadWorld(path string, log *logging.Logger) (game.World, error) {
+func loadWorld(path string, log *logging.Logger) (*world.World, error) {
 	if path == "demo" {
 		return demoworld.New(), nil
 	}

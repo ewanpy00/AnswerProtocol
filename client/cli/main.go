@@ -135,7 +135,11 @@ func commandLoop(client *protocol.Client, con *console, lines <-chan string) {
 					con.println("Connection lost.")
 					return
 				}
-				con.println(renderResponse(resp))
+				if resp.OK && resp.Data == "[]" && strings.EqualFold(t.Command, "QUESTS") {
+					con.println("No quests yet.")
+				} else {
+					con.println(renderResponse(resp))
+				}
 				if resp.OK && strings.EqualFold(t.Command, "QUIT") {
 					return
 				}

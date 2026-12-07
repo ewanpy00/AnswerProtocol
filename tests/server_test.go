@@ -25,7 +25,7 @@ func TestResponses(t *testing.T) {
 	c.expectPrefix("EVT STATS players=1")
 	for _, step := range [][2]string{
 		{"CONNECT bob", "ERR 403 ALREADY_AUTHENTICATED"},
-		{"ATTACK goblin", "ERR 501 NOT_IMPLEMENTED"},
+		{"ATTACK goblin", "ERR 404 NPC_NOT_FOUND"},
 		{"QUIT now", "ERR 400 BAD_SYNTAX"},
 		{"QUIT", "OK bye"},
 	} {

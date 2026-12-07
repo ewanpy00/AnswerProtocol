@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -32,6 +33,12 @@ func renderEvent(ev protocol.Event) string {
 	case "GROUP LEAVE":
 		return "* " + ev.Data + " left the group"
 	}
+	if ev.Category == "COMBAT" {
+		return "* combat: " + strings.ToLower(ev.Type) + " " + ev.Data
+	}
+	if ev.Category == "QUEST" {
+		return "* quest " + strings.ToLower(ev.Type) + ": " + ev.Data
+	}
 	if ev.Category == "STATS" {
 		if n, ok := strings.CutPrefix(ev.Type, "players="); ok {
 			return "* players online: " + n
@@ -55,6 +62,9 @@ func renderResponse(resp protocol.Response) string {
 		if text, ok := renderRoom(resp); ok {
 			return text
 		}
+		if text, ok := renderObject(resp.Data); ok {
+			return text
+		}
 	case strings.HasPrefix(resp.Data, "["):
 		var list []string
 		if resp.JSON(&list) == nil {
@@ -63,10 +73,49 @@ func renderResponse(resp protocol.Response) string {
 			}
 			return "You carry: " + strings.Join(list, ", ")
 		}
+		if text, ok := renderQuests(resp.Data); ok {
+			return text
+		}
 	case resp.Data == "":
 		return "OK"
 	}
 	return resp.Data
+}
+
+// renderObject shows the JSON replies of STATUS, ATTACK, QUEST and the like
+// as "key: value" pairs, so that any server's fields are readable.
+func renderObject(data string) (string, bool) {
+	var fields map[string]any
+	if json.Unmarshal([]byte(data), &fields) != nil || len(fields) == 0 {
+		return "", false
+	}
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = fmt.Sprintf("%s: %v", strings.ReplaceAll(k, "_", " "), fields[k])
+	}
+	return strings.Join(parts, "  |  "), true
+}
+
+// renderQuests shows the reply to QUESTS, one quest per line.
+func renderQuests(data string) (string, bool) {
+	var list []struct {
+		ID       string `json:"quest_id"`
+		Status   string `json:"status"`
+		Progress string `json:"progress"`
+	}
+	if json.Unmarshal([]byte(data), &list) != nil || len(list) == 0 {
+		return "", false
+	}
+	lines := make([]string, len(list))
+	for i, q := range list {
+		lines[i] = strings.TrimSpace(fmt.Sprintf("- %s: %s %s", q.ID, q.Status, q.Progress))
+	}
+	return strings.Join(lines, "\n"), true
 }
 
 func renderRoom(resp protocol.Response) (string, bool) {

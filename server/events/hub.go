@@ -170,6 +170,31 @@ func (h *Hub) Send(name, line string) bool {
 	return ok && m.out.Send(line)
 }
 
+// Announce delivers a line to every player in room except the one named.
+func (h *Hub) Announce(room, line, except string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.sendRoom(room, line, h.members[key(except)])
+}
+
+// Companions returns the names of the player's group members who are in the
+// same room, the player excluded.
+func (h *Hub) Companions(name string) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	m, ok := h.members[key(name)]
+	if !ok || m.group == nil {
+		return nil
+	}
+	var names []string
+	for _, other := range m.group.members {
+		if other != m && other.room == m.room {
+			names = append(names, other.name)
+		}
+	}
+	return names
+}
+
 // The send helpers must be called with the lock held. Sender.Send never
 // blocks, so the lock is never held for long.
 

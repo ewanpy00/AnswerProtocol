@@ -33,7 +33,9 @@ The RFC has no errors for invalid input. **Extension:**
 | `ERR 404 PLAYER_NOT_FOUND` | `GROUP INVITE` of an unknown player |
 | `ERR 429 RATE_LIMITED` | Command or chat limit exceeded |
 | `ERR 500 INTERNAL_ERROR` | Unexpected server failure |
-| `ERR 501 NOT_IMPLEMENTED` | Temporary: an RFC command without a handler yet. Must be gone before release |
+| `ERR 409 IN_COMBAT` | `MOVE` during a fight |
+| `ERR 410 NOT_IN_COMBAT` | `DEFEND` or `FLEE` outside a fight |
+| `ERR 411 ITEM_NOT_USABLE` | `USE` of an item with no effect |
 
 An empty line is answered with `ERR 400 BAD_SYNTAX`, so every line gets exactly
 one response.
@@ -141,9 +143,29 @@ Format and rules of `world/world.yaml`; enforced by `server/world` at start-up.
   impossible quests (for example fetching more items than spawn) and unused
   definitions are errors; all of them are reported at once.
 
-## Owned by User2 (to be filled)
+## P6 — Combat (Implemented)
 
-- P6 — combat events
-- P7 — quest completion
-- P8 — `TALK` response format
-- P9 — IDs vs display names in `LOOK`
+RFC field names in `ATTACK` and `STATUS`, plus extra fields. Extra commands
+`DEFEND`, `FLEE`, `USE <item>`. `ATTACK` status is `combat`, `victory` or
+`defeat`. Others in the room receive:
+
+    EVT COMBAT ATTACK <player> <npc-id> <damage> <npc-hp>
+    EVT COMBAT COUNTER <npc-id> <player> <damage> <player-hp>
+    EVT COMBAT DEFEND <player>
+    EVT COMBAT DEFEATED <npc-id> <player>
+    EVT COMBAT DIED <player>
+    EVT COMBAT FLED <player>
+
+A player who dies receives `EVT COMBAT RESPAWN <room-id> <hp>`.
+
+## P7 — Quest completion (Implemented)
+
+No new command: `QUEST <npc>` hands in a finished quest at the NPC that accepts
+it (the giver, or the recipient of a delivery). The player receives
+`EVT QUEST PROGRESS <id> <have>/<need>` and
+`EVT QUEST COMPLETE <id> reward=<item-id>`.
+
+## P9 — IDs and names (Implemented)
+
+`LOOK` and `INVENTORY` list IDs, as in the RFC. Commands accept IDs or display
+names. Our GUI derives a label from the ID and always sends the ID.

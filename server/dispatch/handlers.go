@@ -35,10 +35,6 @@ func handleQuit(c *connection, args string) (string, error) {
 	return "bye", nil
 }
 
-func handleNotImplemented(*connection, string) (string, error) {
-	return "", ErrNotImplemented
-}
-
 type lookRoom struct {
 	ID          string            `json:"id"`
 	Name        string            `json:"name"`
@@ -80,6 +76,9 @@ func handleMove(c *connection, args string) (string, error) {
 	dest, ok := view.Exits[strings.ToLower(args)]
 	if !ok {
 		return "", ErrNoExit
+	}
+	if c.router.combat.InCombat(c.session.Name(), view.ID) {
+		return "", ErrInCombat
 	}
 	if _, exists := c.router.world.Room(dest); !exists {
 		return "", fmt.Errorf("room %q has an exit to unknown room %q", view.ID, dest)
@@ -186,6 +185,7 @@ func handleTake(c *connection, args string) (string, error) {
 		return "", err
 	}
 	c.router.log.Info("item_taken", c.fields("item", id, "room", roomID)...)
+	c.reportProgress(c.session.Name())
 	return "taken=" + id, nil
 }
 
@@ -202,6 +202,7 @@ func handleDrop(c *connection, args string) (string, error) {
 		return "", err
 	}
 	c.router.log.Info("item_dropped", c.fields("item", id, "room", roomID, "cause", "drop")...)
+	c.reportProgress(c.session.Name())
 	return "dropped=" + id, nil
 }
 
@@ -225,6 +226,10 @@ func handleTalk(c *connection, args string) (string, error) {
 		return "", err
 	}
 	c.router.log.Info("npc_talk", c.fields("npc", args, "room", roomID)...)
+	if npc, err := c.router.world.FindNPC(roomID, args); err == nil && npc.Heals {
+		c.router.combat.Restore(c.session.Name())
+		c.router.log.Info("player_healed", c.fields("by", npc.ID)...)
+	}
 	return text, nil
 }
 

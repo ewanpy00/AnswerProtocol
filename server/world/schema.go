@@ -42,6 +42,9 @@ type itemDef struct {
 	// Obtainable items spawn in rooms. The others exist only once a quest
 	// hands them out as a reward.
 	Obtainable bool `yaml:"obtainable"`
+	// AttackBonus is added to the holder's damage, Heal is restored by USE.
+	AttackBonus int `yaml:"attack_bonus"`
+	Heal        int `yaml:"heal"`
 }
 
 type npcDef struct {
@@ -50,11 +53,15 @@ type npcDef struct {
 	Role        string   `yaml:"role"`
 	Dialogue    []string `yaml:"dialogue"`
 	Stats       npcStats `yaml:"stats"`
+	// Heals marks an NPC that restores a player's HP on TALK.
+	Heals bool `yaml:"heals"`
 }
 
 type npcStats struct {
 	HP     int `yaml:"hp"`
 	Attack int `yaml:"attack"`
+	// Respawn is the number of seconds a defeated enemy stays away.
+	Respawn int `yaml:"respawn"`
 }
 
 type questDef struct {

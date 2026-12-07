@@ -5,8 +5,10 @@
 #   locations  rooms; exits use north/south/east/west/up/down; items and npcs
 #              list what spawns there, a repeated key spawns another instance
 #   items      item types; obtainable items spawn in rooms, the others are
-#              only handed out as quest rewards
-#   npcs       NPC types; role is dialogue, quest_giver or enemy
+#              only handed out as quest rewards; attack_bonus and heal are
+#              optional effects
+#   npcs       NPC types; role is dialogue, quest_giver or enemy; an enemy has
+#              stats (hp, attack, respawn seconds); heals: true restores HP
 #   quests     objective type is fetch, defeat or deliver
 #
 # Canonical IDs on the wire are "loc.<key>", "item.<key>" and "npc.<key>". A
@@ -132,10 +134,12 @@ items:
     name: "Frothy Ale"
     description: "A mug of the Crooked Lantern's house brew."
     obtainable: true
+    heal: 10
   bread:
     name: "Loaf of Bread"
     description: "Still warm from the baker's oven."
     obtainable: true
+    heal: 20
   letter:
     name: "Sealed Letter"
     description: "A letter closed with green wax, addressed to Brother Aldric."
@@ -148,10 +152,12 @@ items:
     name: "Healing Potion"
     description: "A red tonic brewed from silverleaf."
     obtainable: false
+    heal: 50
   sword:
     name: "Iron Sword"
     description: "A plain, well-balanced blade from the village forge."
     obtainable: false
+    attack_bonus: 6
   coin:
     name: "Silver Coin"
     description: "A worn coin stamped with the old king's face."
@@ -170,6 +176,7 @@ npcs:
     name: "Brother Aldric"
     description: "A quiet monk in a grey habit."
     role: dialogue
+    heals: true
     dialogue:
       - "Rest here, child. No harm comes inside these walls."
       - "Do not go down to the crypt without a light."
