@@ -165,3 +165,45 @@ func TestFetchQuestProgressAndErrors(t *testing.T) {
 		t.Errorf("quests = %s", got)
 	}
 }
+
+// TestDeathEventOrder checks that the others in the room hear why a player
+// left before they see the player leave.
+func TestDeathEventOrder(t *testing.T) {
+	s := gameServer(t)
+	alice := login(t, s, "alice")
+	bob := login(t, s, "bob")
+	bob.walk("west", "down") // crypt
+	alice.walk("west", "down")
+	alice.ask("ATTACK skeleton")
+	for range 50 {
+		if r := alice.object("DEFEND"); r["status"] == "defeat" {
+			bob.until("EVT COMBAT DIED alice")
+			bob.expect("EVT ROOM PRESENCE LEAVE alice")
+			return
+		}
+	}
+	t.Fatal("never died")
+}
+
+// TestFleeEventOrder checks the same for a player who escapes.
+func TestFleeEventOrder(t *testing.T) {
+	w, err := world.Load("../world/world.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every roll is lowest: the escape always succeeds.
+	s := testserver.Start(t, testserver.Config{
+		World:  w,
+		Router: dispatch.Options{Roll: func(int) int { return 0 }},
+	})
+	alice := login(t, s, "alice")
+	bob := login(t, s, "bob")
+	bob.walk("east", "south", "south", "east") // den
+	alice.walk("east", "south", "south", "east")
+	alice.object("ATTACK wolf")
+	if r := alice.object("FLEE"); r["escaped"] != true || r["room"] != "loc.clearing" {
+		t.Fatalf("flee = %v", r)
+	}
+	bob.until("EVT COMBAT FLED alice")
+	bob.expect("EVT ROOM PRESENCE LEAVE alice")
+}

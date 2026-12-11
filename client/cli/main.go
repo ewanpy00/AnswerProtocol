@@ -65,6 +65,7 @@ func (c *console) promptLocked() {
 
 func run(in io.Reader, out io.Writer, tty bool, addr, name string) error {
 	con := &console{out: out, tty: tty}
+	paint := newPainter(tty)
 	lines := make(chan string)
 	go func() {
 		defer close(lines)
@@ -87,7 +88,7 @@ func run(in io.Reader, out io.Writer, tty bool, addr, name string) error {
 		return err
 	}
 	defer func() { _ = client.Close() }()
-	con.println(fmt.Sprintf("Connected as %s. Type help for commands.", name))
+	con.println(paint.paint(green, fmt.Sprintf("Connected as %s.", name)) + " Type help for commands.")
 
 	// Events are printed by their own goroutine so that waiting for a response
 	// can never stall the reader of the connection.
@@ -95,11 +96,11 @@ func run(in io.Reader, out io.Writer, tty bool, addr, name string) error {
 	go func() {
 		defer close(printed)
 		for ev := range client.Events() {
-			con.println(renderEvent(ev))
+			con.println(paint.event(ev, renderEvent(ev)))
 		}
 	}()
 
-	commandLoop(client, con, lines)
+	commandLoop(client, con, paint, lines)
 	select {
 	case <-client.Done():
 	case <-time.After(2 * time.Second):
@@ -109,11 +110,11 @@ func run(in io.Reader, out io.Writer, tty bool, addr, name string) error {
 	return client.Err()
 }
 
-func commandLoop(client *protocol.Client, con *console, lines <-chan string) {
+func commandLoop(client *protocol.Client, con *console, paint painter, lines <-chan string) {
 	for {
 		select {
 		case <-client.Done():
-			con.println("Connection closed by the server.")
+			con.println(paint.paint(red, "Connection closed by the server."))
 			return
 		case line, ok := <-lines:
 			if !ok {
@@ -128,17 +129,17 @@ func commandLoop(client *protocol.Client, con *console, lines <-chan string) {
 			case actHelp:
 				con.println(helpText)
 			case actError:
-				con.println("! " + t.Message)
+				con.println(paint.paint(red, "! "+t.Message))
 			case actSend:
 				resp, err := client.Send(t.Command)
 				if err != nil {
-					con.println("Connection lost.")
+					con.println(paint.paint(red, "Connection lost."))
 					return
 				}
 				if resp.OK && resp.Data == "[]" && strings.EqualFold(t.Command, "QUESTS") {
 					con.println("No quests yet.")
 				} else {
-					con.println(renderResponse(resp))
+					con.println(paint.response(resp, renderResponse(resp)))
 				}
 				if resp.OK && strings.EqualFold(t.Command, "QUIT") {
 					return

@@ -98,7 +98,9 @@ func handleFlee(c *connection, args string) (string, error) {
 	slices.Sort(directions)
 	dest := view.Exits[directions[c.router.opts.Roll(len(directions))]]
 	c.announce(room, "EVT COMBAT FLED "+name)
-	c.router.hub.Move(name, dest)
+	// The move is queued after the FLED event, so the room hears why the
+	// player left before it sees PRESENCE LEAVE.
+	c.after = append(c.after, func() { c.router.hub.Move(name, dest) })
 	c.router.log.Info("player_moved", c.fields("from", room, "to", dest, "cause", "flee")...)
 	return toJSON(map[string]any{"escaped": true, "hp": r.PlayerHP, "room": dest})
 }
@@ -198,9 +200,11 @@ func (c *connection) afterRound(room string, r combat.Round) {
 	}
 	safe := c.router.world.SafeRoom()
 	c.announce(room, "EVT COMBAT DIED "+name)
-	c.router.hub.Move(name, safe)
 	c.router.log.Info("player_died", c.fields("room", room, "respawn", safe, "hp", combat.RespawnHP)...)
+	// The room sees COUNTER and DIED before PRESENCE LEAVE: the move is queued
+	// after those events, like the respawn notice to the player.
 	c.after = append(c.after, func() {
+		c.router.hub.Move(name, safe)
 		c.router.hub.Send(name, fmt.Sprintf("EVT COMBAT RESPAWN %s %d", safe, combat.RespawnHP))
 	})
 }

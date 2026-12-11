@@ -8,7 +8,7 @@ Implementation".
 Compatibility rule: our clients parse the strict RFC form first and treat every
 extension below as optional, so they keep working with other groups' servers.
 
-## P1 — `WHO` response (Proposed, Ivan)
+## P1 — `WHO` response (Accepted, Ivan)
 
 The RFC says `OK players=<count>`; the subject example shows
 `OK {"room":[...],"server":N}`.
@@ -17,7 +17,7 @@ The RFC says `OK players=<count>`; the subject example shows
 room counter from `LOOK` and `PRESENCE` events, the server counter from `WHO`
 and `EVT STATS`. Our clients also accept the JSON form from other servers.
 
-## P2 — Missing error codes (Proposed, Ivan)
+## P2 — Missing error codes (Accepted, Ivan)
 
 The RFC has no errors for invalid input. **Extension:**
 
@@ -49,11 +49,11 @@ regard to case: `alice` and `Alice` cannot both be connected.
 A trailing `\r` is stripped, so telnet clients work. An unterminated line at
 disconnect is discarded.
 
-## P3 — Code `404` is shared (Proposed, Ivan)
+## P3 — Code `404` is shared (Accepted, Ivan)
 
 Kept as in the RFC. Clients distinguish the cases by message text.
 
-## P4 — `MOVE` directions (Proposed, Ivan + User2)
+## P4 — `MOVE` directions (Accepted, Ivan + mohhammo)
 
 `north`, `south`, `east`, `west`, `up`, `down`, case-insensitive. World data
 uses the same keys. Short forms (`n`, `s`, …) exist only in the CLI client and
@@ -94,6 +94,9 @@ The RFC does not say who receives what. We do this:
   disconnected.
 - A response always comes before the events that the same command causes for
   the sender.
+- When a player dies or flees, the others in the room receive the `EVT COMBAT`
+  lines (`COUNTER`, `DIED` or `FLED`) first and `EVT ROOM PRESENCE LEAVE`
+  after, so they see why the player left.
 
 ## P8 — `TALK` response (Implemented as RFC, Ivan)
 
@@ -109,14 +112,14 @@ Defaults, configurable by flags (`-conns-per-min`, `-no-limits`):
 | Line length, including `\n` | 1024 bytes | `ERR 400 BAD_SYNTAX`, rest of the line discarded |
 | Commands per client | burst 20, then 10/s | `ERR 429 RATE_LIMITED`, WARN `rate_limited` (at most once per second per client) |
 | Chat messages per client | burst 5, then 1/s | `ERR 429 RATE_LIMITED`, WARN `rate_limited` |
-| 100 refusals in a row | — | WARN `abuse_detected`, client disconnected |
+| 100 refusals (commands and chat together) within 10 s | — | WARN `abuse_detected` (`flooding`), client disconnected |
 | New connections per IP | 30 per minute | Connection closed, WARN `abuse_detected` (`rapid_connections`) |
 | Outgoing queue per client | 256 messages | Client disconnected, WARN `slow_client_dropped` |
 
 Idle or half-dead connections are detected by TCP keep-alive (Go enables it on
 accepted connections by default).
 
-## World data (Proposed, User2)
+## World data (Accepted, mohhammo)
 
 Format and rules of `world/world.yaml`; enforced by `server/world` at start-up.
 

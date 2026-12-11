@@ -6,5 +6,5 @@
 // Extra methods (FindNPC, Give, Consume, Quests, SafeRoom) serve the combat and
 // quest systems.
 //
-// Owner: User2.
+// Owner: mohhammo.
 package world

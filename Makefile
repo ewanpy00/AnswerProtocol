@@ -1,7 +1,9 @@
+
 GOLANGCI_VERSION := v2.15.0
 BIN := bin
 LINTER := $(BIN)/golangci-lint-$(GOLANGCI_VERSION)
 
+# Configuration
 ADDR ?= :4242
 SERVER ?= localhost:4242
 NAME ?=
@@ -16,10 +18,12 @@ install: $(LINTER) ## Install dependencies and tools
 	go mod download
 
 $(LINTER):
+	mkdir -p $(BIN)
 	GOBIN=$(CURDIR)/$(BIN) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
 	mv $(BIN)/golangci-lint $@
 
 build: ## Build server and both clients into bin/
+	mkdir -p $(BIN)
 	go build -o $(BIN)/tap-server ./server
 	go build -o $(BIN)/tap-cli ./client/cli
 	go build -o $(BIN)/tap-gui ./client/gui

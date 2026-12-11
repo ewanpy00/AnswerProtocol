@@ -19,7 +19,12 @@ func TestLoad(t *testing.T) {
 	const players = 200
 	s := testserver.Start(t, testserver.Config{})
 
+	// Each client's events are read from the moment it connects: the early
+	// clients receive hundreds of PRESENCE and STATS events while the others
+	// join, and a client that does not read them is rightly dropped as slow.
 	clients := make([]*protocol.Client, players)
+	received := make([]atomic.Int64, players)
+	var readers sync.WaitGroup
 	for i := range clients {
 		c, err := protocol.Connect(s.Addr, fmt.Sprintf("p%d", i))
 		if err != nil {
@@ -27,12 +32,6 @@ func TestLoad(t *testing.T) {
 		}
 		defer func() { _ = c.Close() }()
 		clients[i] = c
-	}
-
-	// Count the chat events every client receives.
-	received := make([]atomic.Int64, players)
-	var readers sync.WaitGroup
-	for i, c := range clients {
 		readers.Add(1)
 		go func() {
 			defer readers.Done()

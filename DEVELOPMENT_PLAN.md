@@ -2,7 +2,7 @@
 
 > Team management document for the TAP project (shared-world retro text adventure).
 > Sources: `en.subject.pdf` (subject v1.4) and `protocol-rfc.html` (RFC 42TAP, in `rfc.tar.gz`).
-> Team: **Ivan** and **User2**.
+> Team: **Ivan** and **mohhammo**.
 
 ---
 
@@ -25,7 +25,7 @@
 
 ## 2. Role split
 
-The subject suggests "server + CLI" vs "GUI + world design". We keep that axis but move the game-logic modules (combat, quests, world loading) to User2 so the server workload is balanced and both members own meaningful server code.
+The subject suggests "server + CLI" vs "GUI + world design". We keep that axis but move the game-logic modules (combat, quests, world loading) to mohhammo so the server workload is balanced and both members own meaningful server code.
 
 ### Ivan — Network, Server Core, CLI, Tooling
 
@@ -41,7 +41,7 @@ The subject suggests "server + CLI" vs "GUI + world design". We keep that axis b
 | CLI client | Interactive loop with concurrent event display; user-friendly aliases (`n/s/e/w`, `say`, `inv`…) translated to RFC commands |
 | Build & CI | Build tool with all required targets, linter config, formatting, optional CI pipeline |
 
-### User2 — World, Game Logic, GUI
+### mohhammo — World, Game Logic, GUI
 
 | Area | Responsibilities |
 |------|------------------|
@@ -79,20 +79,20 @@ The subject suggests "server + CLI" vs "GUI + world design". We keep that axis b
 ├── README.md
 ├── DEVELOPMENT_PLAN.md
 ├── Makefile                  # Ivan
-├── world/                    # User2 — YAML data
+├── world/                    # mohhammo — YAML data
 ├── server/
 │   ├── net/                  # Ivan — listener, framing, client I/O
 │   ├── session/              # Ivan — state machine, auth
 │   ├── dispatch/             # Ivan — parser, router, error mapping
 │   ├── events/               # Ivan — broadcast scopes
 │   ├── logging/              # Ivan — structured logger, abuse detection
-│   ├── world/                # User2 — model, loader, validator
-│   ├── combat/               # User2
-│   └── quest/                # User2
+│   ├── world/                # mohhammo — model, loader, validator
+│   ├── combat/               # mohhammo
+│   └── quest/                # mohhammo
 ├── client/
 │   ├── protocol/             # Ivan — shared client library
 │   ├── cli/                  # Ivan
-│   └── gui/                  # User2
+│   └── gui/                  # mohhammo
 ├── tests/                    # Both — integration & protocol tests
 └── docs/
     └── protocol-decisions.md # Both — decision log (§4)
@@ -109,12 +109,12 @@ The RFC is intentionally incomplete and has inconsistencies. Each item below nee
 | P1 | `WHO`: RFC says `OK players=<n>`; subject example returns `OK {"room":[...],"server":N}`; GUI needs room **and** server counters | Ivan | Pick one format, document deviation; GUI may also derive room count from `LOOK` + `PRESENCE` events |
 | P2 | No error code for unknown command, malformed syntax, missing args, command before `CONNECT`, invalid username | Ivan | Add codes in unused ranges (e.g. `400 UNKNOWN_COMMAND`, `400 BAD_SYNTAX`, `403 NOT_AUTHENTICATED`, `202 INVALID_NAME`) — documented as extensions |
 | P3 | Code `404` shared by three messages | Ivan | Keep as RFC (clients must read message text) |
-| P4 | `MOVE` argument set (north/south/east/west/up/down?) and aliases | Ivan + User2 | Fixed direction list; world data uses the same keys |
+| P4 | `MOVE` argument set (north/south/east/west/up/down?) and aliases | Ivan + mohhammo | Fixed direction list; world data uses the same keys |
 | P5 | Group semantics: can you `GROUP JOIN` without invite? Group ID format? What happens on leader disconnect? | Ivan | Join requires a pending invite; group auto-dissolves when empty |
-| P6 | No event defined for combat results, yet subject requires broadcasting them | User2 | e.g. `EVT ROOM COMBAT <attacker> <target> <damage> <target_hp>`, `EVT ROOM DEATH`, `EVT ROOM RESPAWN` (extension, documented) |
-| P7 | Quest completion: automatic vs manual; event on completion | User2 | e.g. completion via `QUEST <npc>` when objectives met, plus `EVT QUEST COMPLETE <quest_id>` |
-| P8 | `TALK` response: RFC plain text vs subject example JSON | User2 | Choose one; GUI/CLI must handle both for interoperability |
-| P9 | Item/NPC IDs in `LOOK` vs display names — clients need names | User2 | `LOOK` returns IDs per RFC; display names resolvable by ID prefix convention or an extension field — decide and document |
+| P6 | No event defined for combat results, yet subject requires broadcasting them | mohhammo | e.g. `EVT ROOM COMBAT <attacker> <target> <damage> <target_hp>`, `EVT ROOM DEATH`, `EVT ROOM RESPAWN` (extension, documented) |
+| P7 | Quest completion: automatic vs manual; event on completion | mohhammo | e.g. completion via `QUEST <npc>` when objectives met, plus `EVT QUEST COMPLETE <quest_id>` |
+| P8 | `TALK` response: RFC plain text vs subject example JSON | mohhammo | Choose one; GUI/CLI must handle both for interoperability |
+| P9 | Item/NPC IDs in `LOOK` vs display names — clients need names | mohhammo | `LOOK` returns IDs per RFC; display names resolvable by ID prefix convention or an extension field — decide and document |
 | P10 | Limits: line length, chat rate, connections per IP | Ivan | 1024 B/line, token bucket per client, max N connections/IP/minute |
 
 > **Rule:** clients must stay compatible with other groups' servers → clients parse strictly-RFC responses first and treat our extensions as optional.
@@ -123,23 +123,23 @@ The RFC is intentionally incomplete and has inconsistencies. Each item below nee
 
 ## 5. Interface contracts (agreed at end of Phase 0)
 
-These boundaries let Ivan and User2 work in parallel with minimal blocking.
+These boundaries let Ivan and mohhammo work in parallel with minimal blocking.
 
-1. **World API** (User2 provides, Ivan consumes)
+1. **World API** (mohhammo provides, Ivan consumes)
    - `LoadWorld(path) → World, error` (with validation)
    - `World.Room(id)`, `World.Exits(room)`, `World.FindItemInRoom(room, idOrName)`, `World.FindNpcInRoom(room, idOrName)`
    - `World.MoveItem(itemInstance, from, to)` — atomic, guarantees uniqueness
    - `World.SpawnRoom()` (start), `World.SafeRoom()` (respawn)
-2. **Game API** (User2 provides, Ivan's dispatcher calls)
+2. **Game API** (mohhammo provides, Ivan's dispatcher calls)
    - `Combat.Attack(player, npcRef) → AttackResult | error(404/405)`
    - `Combat.Status(player) → StatusResult`
    - `Quest.Request(player, npcRef) → QuestInfo | error(404/406)`, `Quest.List(player)`
    - `Quest.OnEvent(player, event)` — hooks called by Ivan's handlers on TAKE / DROP / kill / talk
    - All return **domain results**; formatting to wire text happens in the dispatcher (Ivan) — single place for protocol output.
-3. **Event bus** (Ivan provides, User2 uses from game logic)
+3. **Event bus** (Ivan provides, mohhammo uses from game logic)
    - `Broadcast(scope: Room(id) | Global | Group(id) | Player(name), line)`
-4. **Logger** (Ivan provides) — `log.Info/Warn/Error(event_type, fields…)`; User2 logs combat, quest and world-change events through it.
-5. **Client protocol library** (Ivan provides, User2's GUI consumes)
+4. **Logger** (Ivan provides) — `log.Info/Warn/Error(event_type, fields…)`; mohhammo logs combat, quest and world-change events through it.
+5. **Client protocol library** (Ivan provides, mohhammo's GUI consumes)
    - `Connect(host, port, name)`, `Send(cmd)`, channel/callback of typed messages: `Ok{data}`, `Err{code,msg}`, `Event{scope,type,args}`; request/response correlation (responses are in-order per connection).
 
 Until a real implementation exists, each side codes against **stubs/mocks** of these interfaces.
@@ -155,12 +155,12 @@ Assumes ~4 weeks. Adjust dates when the project start/deadline is fixed.
 - [ ] Choose language, GUI toolkit, concurrency model
 - [ ] Agree interface contracts (§5), repo layout, coding standards
 - [ ] **Ivan:** repo skeleton, Makefile with all targets (stubs), linter, `.gitignore`, CI
-- [ ] **User2:** world map sketch (rooms graph on paper/diagram), NPC/item/quest list, combat & quest design drafts
+- [ ] **mohhammo:** world map sketch (rooms graph on paper/diagram), NPC/item/quest list, combat & quest design drafts
 
 **Milestone M0:** `make build` / `make lint` pass on empty skeleton; decisions merged.
 
 ### Phase 1 — Foundations (Week 1)
-| Ivan | User2 |
+| Ivan | mohhammo |
 |------|-------|
 | TCP server, per-client reader/writer, line framing (fragmentation + coalescing tests) | YAML schema + full world file (≥ 8 rooms, loops, branch, NPCs, items, quests) |
 | Greeting, `CONNECT`, `QUIT`, disconnect cleanup, `NAME_IN_USE` | World loader + validator (exits, refs, reachability, unique IDs) with unit tests |
@@ -170,7 +170,7 @@ Assumes ~4 weeks. Adjust dates when the project start/deadline is fixed.
 **Milestone M1:** a client can connect via `nc`, `CONNECT`, `QUIT`; server loads and validates the real world file.
 
 ### Phase 2 — Core gameplay (Week 2)
-| Ivan | User2 |
+| Ivan | mohhammo |
 |------|-------|
 | `LOOK`, `MOVE` + `PRESENCE ENTER/LEAVE` | Combat engine: HP, damage formula, initiative, counter-attack, death/respawn |
 | `CHAT` (GLOBAL/ROOM/GROUP), `WHO`, `EVT STATS` | `ATTACK`, `STATUS` + extra combat commands (`DEFEND`, `FLEE`…) |
@@ -181,7 +181,7 @@ Assumes ~4 weeks. Adjust dates when the project start/deadline is fixed.
 **Milestone M2:** all RFC commands implemented server-side; two `nc` sessions can play together.
 
 ### Phase 3 — Clients & hardening (Week 3)
-| Ivan | User2 |
+| Ivan | mohhammo |
 |------|-------|
 | CLI client: concurrent event display, friendly aliases, help | GUI client on shared library: room view, exits, items, NPCs, players |
 | Logging: world changes, quest progress, abuse detection (flood, rapid connects), rate limits | GUI: inventory + TAKE/DROP buttons, auto-refresh after TAKE/DROP/MOVE |
@@ -194,7 +194,7 @@ Assumes ~4 weeks. Adjust dates when the project start/deadline is fixed.
 - [ ] **Both:** end-to-end test scenarios (§8), bug bash, fix list
 - [ ] **Both:** interoperability session — our clients vs other groups' servers and vice versa; log every incompatibility
 - [ ] **Ivan:** README sections — Instructions, Architecture, Protocol Implementation, Server Logging, Building and Running
-- [ ] **User2:** README sections — Description, Combat System, Quest System, World Design
+- [ ] **mohhammo:** README sections — Description, Combat System, Quest System, World Design
 - [ ] **Both:** Testing, Group Contributions, Resources (incl. AI usage)
 - [ ] **Both:** evaluation rehearsal — each explains the other's component and performs a small live modification
 
@@ -228,11 +228,11 @@ Use a board (GitHub Projects / Trello) with columns **Backlog → In progress �
 | Level | Owner | What |
 |-------|-------|------|
 | Unit | Ivan | Line framing (split/merged packets), parser (case-insensitivity, multi-word args), error mapping, logger format |
-| Unit | User2 | World validator (broken exit, missing ref, unreachable room), item uniqueness, name/ID lookup, damage formula, respawn, quest progression |
+| Unit | mohhammo | World validator (broken exit, missing ref, unreachable room), item uniqueness, name/ID lookup, damage formula, respawn, quest progression |
 | Protocol / integration | Both | Scripted TCP sessions (expect-style): handshake, every command OK + every error path, event delivery to correct scopes |
 | Multiplayer | Both | 2–N clients: presence events, chat scopes, item taken by A disappears for B, group lifecycle, disconnect during broadcast |
 | Robustness | Ivan | Oversized lines, invalid UTF-8, control chars, flood → rate limit + WARN log, abrupt disconnects |
-| Gameplay | User2 | Full quest playthroughs, combat to death → respawn, full map circuit |
+| Gameplay | mohhammo | Full quest playthroughs, combat to death → respawn, full map circuit |
 | Interop | Both | Our CLI/GUI vs other groups' servers; their clients vs our server |
 | Manual | Both | `nc`/`telnet` session checklist kept in README → "Testing" |
 
@@ -268,16 +268,16 @@ Use a board (GitHub Projects / Trello) with columns **Backlog → In progress �
 
 | Component | Owner | Reviewer |
 |-----------|-------|----------|
-| Networking, sessions, dispatcher | Ivan | User2 |
-| Chat, groups, events, WHO/STATS | Ivan | User2 |
-| Item/NPC command handlers (TAKE/DROP/INVENTORY/TALK) | Ivan | User2 |
-| Server logging & abuse detection | Ivan | User2 |
-| Shared client protocol library | Ivan | User2 |
-| CLI client | Ivan | User2 |
-| Build tool, lint, CI | Ivan | User2 |
-| World data (YAML) | User2 | Ivan |
-| World loader, validator, model | User2 | Ivan |
-| Combat system (ATTACK/STATUS/DEFEND/FLEE) | User2 | Ivan |
-| Quest system (QUEST/QUESTS/+) | User2 | Ivan |
-| GUI client | User2 | Ivan |
+| Networking, sessions, dispatcher | Ivan | mohhammo |
+| Chat, groups, events, WHO/STATS | Ivan | mohhammo |
+| Item/NPC command handlers (TAKE/DROP/INVENTORY/TALK) | Ivan | mohhammo |
+| Server logging & abuse detection | Ivan | mohhammo |
+| Shared client protocol library | Ivan | mohhammo |
+| CLI client | Ivan | mohhammo |
+| Build tool, lint, CI | Ivan | mohhammo |
+| World data (YAML) | mohhammo | Ivan |
+| World loader, validator, model | mohhammo | Ivan |
+| Combat system (ATTACK/STATUS/DEFEND/FLEE) | mohhammo | Ivan |
+| Quest system (QUEST/QUESTS/+) | mohhammo | Ivan |
+| GUI client | mohhammo | Ivan |
 | Protocol decision log, tests, README | Both | Both |

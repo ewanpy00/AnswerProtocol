@@ -74,7 +74,8 @@ func TestAbusiveClientIsDisconnected(t *testing.T) {
 	c.write(strings.Repeat("WHO\n", 300))
 	c.expect("ERR 403 NOT_AUTHENTICATED") // the only line within the limit
 
-	// Every other line is refused; after 100 in a row the server hangs up.
+	// Every other line is refused; after 100 within the window the server
+	// hangs up.
 	limited := 0
 	for {
 		line, err := c.r.ReadString('\n')
@@ -89,6 +90,54 @@ func TestAbusiveClientIsDisconnected(t *testing.T) {
 	if limited != 100 {
 		t.Errorf("got %d refusals before the disconnect, want 100", limited)
 	}
+}
+
+// TestChatFloodIsDisconnected checks that chat violations count towards the
+// abuse threshold even though every line passes the command limit.
+func TestChatFloodIsDisconnected(t *testing.T) {
+	clock := &fakeClock{t: time.Unix(1000, 0)}
+	s := testserver.Start(t, testserver.Config{Router: dispatch.Options{
+		Chat: netio.Limit{Rate: 1, Burst: 1},
+		Now:  clock.now,
+	}})
+	c := login(t, s, "alice")
+	c.write(strings.Repeat("CHAT GLOBAL spam\n", 150))
+	c.expect("OK")
+	c.expect("EVT GLOBAL CHAT alice spam")
+	limited := 0
+	for {
+		line, err := c.r.ReadString('\n')
+		if err != nil {
+			break
+		}
+		if line != "ERR 429 RATE_LIMITED\n" {
+			t.Fatalf("unexpected line %q", line)
+		}
+		limited++
+	}
+	if limited != 100 {
+		t.Errorf("got %d refusals before the disconnect, want 100", limited)
+	}
+}
+
+// TestViolationsExpire checks that refusals spread over more than the abuse
+// window do not add up to a disconnect.
+func TestViolationsExpire(t *testing.T) {
+	clock := &fakeClock{t: time.Unix(1000, 0)}
+	s := testserver.Start(t, testserver.Config{Router: dispatch.Options{
+		Commands: netio.Limit{Rate: 1, Burst: 1},
+		Now:      clock.now,
+	}})
+	c := dial(t, s)
+	for range 2 {
+		c.write(strings.Repeat("WHO\n", 70))
+		c.expect("ERR 403 NOT_AUTHENTICATED")
+		for range 69 {
+			c.expect("ERR 429 RATE_LIMITED")
+		}
+		clock.advance(11 * time.Second)
+	}
+	c.do("WHO", "ERR 403 NOT_AUTHENTICATED")
 }
 
 func TestRapidConnectionsAreRefused(t *testing.T) {

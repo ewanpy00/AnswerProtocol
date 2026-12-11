@@ -20,9 +20,12 @@ import (
 const (
 	greeting = "OK hello proto=1"
 
-	// abuseThreshold is the number of rate-limit violations in a row after
-	// which a client is disconnected.
+	// abuseThreshold is the number of rate-limit violations within
+	// abuseWindow after which a client is disconnected. Command and chat
+	// violations count together, and an accepted command does not reset the
+	// count, so a flood that stays just above a limit is still caught.
 	abuseThreshold = 100
+	abuseWindow    = 10 * time.Second
 	// limitedLogInterval keeps a flood from flooding the log as well.
 	limitedLogInterval = time.Second
 )
@@ -116,7 +119,8 @@ type connection struct {
 
 	commandBucket *netio.TokenBucket
 	chatBucket    *netio.TokenBucket
-	violations    int
+	violations    int       // within the current abuse window
+	windowStart   time.Time // start of the current abuse window
 	abusive       bool
 	lastLimitedAt time.Time
 
@@ -150,7 +154,6 @@ func (c *connection) Line(line string, lineErr error) {
 		c.rejectFlood()
 		return
 	}
-	c.violations = 0
 
 	if lineErr != nil {
 		c.router.log.Warn("invalid_input", c.fields("reason", lineErr.Error())...)
@@ -215,8 +218,11 @@ func (c *connection) limitChat() error {
 }
 
 func (c *connection) noteViolation(kind string) {
-	c.violations++
 	now := c.router.opts.Now()
+	if c.windowStart.IsZero() || now.Sub(c.windowStart) >= abuseWindow {
+		c.windowStart, c.violations = now, 0
+	}
+	c.violations++
 	if c.lastLimitedAt.IsZero() || now.Sub(c.lastLimitedAt) >= limitedLogInterval {
 		c.lastLimitedAt = now
 		c.router.log.Warn("rate_limited", c.fields("limit", kind, "violations", c.violations)...)
@@ -228,7 +234,7 @@ func (c *connection) noteViolation(kind string) {
 
 func (c *connection) closeIfAbusive() {
 	if c.abusive {
-		c.router.log.Warn("abuse_detected", c.fields("action", "disconnect", "violations", c.violations)...)
+		c.router.log.Warn("abuse_detected", c.fields("kind", "flooding", "action", "disconnect", "violations", c.violations)...)
 		c.client.Close("abuse")
 	}
 }

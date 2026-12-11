@@ -147,3 +147,27 @@ func waitForOutput(t *testing.T, out *syncBuffer, want string) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func TestPainter(t *testing.T) {
+	off := painter{}
+	on := painter{on: true}
+	errResp := protocol.Response{Code: 301, Message: "NO_EXIT"}
+	if got := off.response(errResp, "! error 301: no exit"); got != "! error 301: no exit" {
+		t.Errorf("colour without a terminal: %q", got)
+	}
+	if got := on.response(errResp, "x"); got != red+"x"+reset {
+		t.Errorf("error = %q", got)
+	}
+	chat := protocol.Event{Category: "ROOM", Type: "CHAT", Data: "bob hi: there"}
+	if got := on.event(chat, renderEvent(chat)); got != green+"[room]"+reset+" "+bold+"bob:"+reset+" hi: there" {
+		t.Errorf("chat = %q", got)
+	}
+	died := protocol.Event{Category: "COMBAT", Type: "DIED", Data: "bob"}
+	if got := on.event(died, "* combat: died bob"); !strings.HasPrefix(got, bold+red) {
+		t.Errorf("died = %q", got)
+	}
+	room := on.response(protocol.Response{OK: true}, "== Square (loc.square) ==\nA square.")
+	if room != bold+cyan+"== Square (loc.square) =="+reset+"\nA square." {
+		t.Errorf("room = %q", room)
+	}
+}
