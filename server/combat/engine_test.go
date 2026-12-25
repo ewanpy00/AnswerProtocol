@@ -15,6 +15,7 @@ import (
 // initiative unless playerLoses is set.
 type dice struct {
 	playerLoses bool
+	fleeFails   bool
 	initiatives int // rolls so far: the player and the enemy take turns
 }
 
@@ -31,6 +32,10 @@ func (d *dice) roll(n int) int {
 			return initiativeDie - 1
 		}
 		return 0
+	case 10:
+		if d.fleeFails {
+			return 9
+		}
 	}
 	return 0
 }
@@ -182,5 +187,81 @@ func TestOneEnemyAtATime(t *testing.T) {
 	f.attack(t, "alice", "loc.den", "wolf")
 	if _, err := f.Attack("alice", "loc.road", "rat"); !errors.Is(err, ErrInCombat) {
 		t.Errorf("second fight: %v", err)
+	}
+}
+
+func TestDefendHalvesDamageAndStrengthensNextAttack(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.Defend("alice"); !errors.Is(err, ErrNotInCombat) {
+		t.Errorf("defend outside combat: %v", err)
+	}
+	f.attack(t, "alice", "loc.crypt", "skeleton")
+	r, err := f.Defend("alice")
+	if err != nil || r.Counter != 4 || r.Damage != 0 || r.PlayerHP != 87 {
+		t.Errorf("defend = %+v, %v", r, err)
+	}
+	if r := f.attack(t, "alice", "loc.crypt", "skeleton"); r.Damage != 15 {
+		t.Errorf("riposte = %+v", r)
+	}
+	if r := f.attack(t, "alice", "loc.crypt", "skeleton"); r.Damage != 10 {
+		t.Errorf("riposte is used up: %+v", r)
+	}
+}
+
+func TestFlee(t *testing.T) {
+	f := newFixture(t)
+	f.attack(t, "alice", "loc.den", "wolf")
+	f.dice.fleeFails = true
+	r, err := f.Flee("alice")
+	if err != nil || r.Outcome != Ongoing || r.Counter != 6 || !f.InCombat("alice") {
+		t.Errorf("failed flee = %+v, %v", r, err)
+	}
+	f.dice.fleeFails = false
+	r, err = f.Flee("alice")
+	if err != nil || r.Outcome != Fled || r.Counter != 0 || f.InCombat("alice") {
+		t.Errorf("flee = %+v, %v", r, err)
+	}
+	if _, err := f.Flee("alice"); !errors.Is(err, ErrNotInCombat) {
+		t.Errorf("second flee: %v", err)
+	}
+}
+
+func TestRest(t *testing.T) {
+	f := newFixture(t)
+	f.attack(t, "alice", "loc.den", "wolf")
+	if _, err := f.Rest("alice", "loc.chapel"); !errors.Is(err, ErrInCombat) {
+		t.Errorf("rest in combat: %v", err)
+	}
+	if _, err := f.Flee("alice"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Rest("alice", "loc.den"); !errors.Is(err, ErrNotSafe) {
+		t.Errorf("rest in the den: %v", err)
+	}
+	if s, err := f.Rest("alice", "loc.chapel"); err != nil || s.HP != MaxHP || s.State != "healthy" {
+		t.Errorf("rest = %+v, %v", s, err)
+	}
+}
+
+func TestUsePotion(t *testing.T) {
+	f := newFixture(t)
+	if _, _, err := f.Use("alice", "potion"); !errors.Is(err, game.ErrNotInInventory) {
+		t.Errorf("use without potion: %v", err)
+	}
+	for range 2 {
+		if _, err := f.w.Give("alice", "potion"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.fighter("alice").hp = 20
+	id, r, err := f.Use("alice", "potion")
+	if err != nil || id != "item.potion" || r.PlayerHP != 70 || r.Counter != 0 {
+		t.Errorf("use = %q, %+v, %v", id, r, err)
+	}
+	// In a fight the enemy hits after the healing, which stops at MaxHP.
+	f.attack(t, "alice", "loc.den", "wolf")
+	_, r, err = f.Use("alice", "potion")
+	if err != nil || r.PlayerHP != MaxHP-6 || r.Counter != 6 {
+		t.Errorf("use in combat = %+v, %v", r, err)
 	}
 }

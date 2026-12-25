@@ -35,8 +35,10 @@ const (
 
 // Errors of combat actions. The dispatcher maps them to protocol errors.
 var (
-	ErrNotHostile = errors.New("npc is not an enemy")
-	ErrInCombat   = errors.New("already in combat")
+	ErrNotHostile  = errors.New("npc is not an enemy")
+	ErrInCombat    = errors.New("already in combat")
+	ErrNotInCombat = errors.New("not in combat")
+	ErrNotSafe     = errors.New("not the safe room")
 )
 
 // Outcome is the state of a fight after a round.
@@ -54,6 +56,7 @@ type World interface {
 	FindNPC(room, ref string) (world.NPC, error)
 	SetNPCDefeated(id string, defeated bool)
 	AttackBonus(player string) int
+	UseItem(player, ref string) (string, world.ItemType, error)
 	SafeRoom() string
 }
 
@@ -67,6 +70,8 @@ const (
 	EventVictory EventKind = "VICTORY" // Player, NPC, Participants
 	EventDeath   EventKind = "DEATH"   // Player, NPC
 	EventSpawn   EventKind = "SPAWN"   // NPC
+	EventDefend  EventKind = "DEFEND"  // Player, NPC
+	EventFlee    EventKind = "FLEE"    // Player, NPC
 )
 
 // Event is something the other players, the log and the quest system learn.
@@ -100,6 +105,8 @@ type fighter struct {
 	// target is the ID of the engaged enemy; empty outside combat.
 	target     string
 	enemyFirst bool
+	// riposte strengthens the next attack, after DEFEND.
+	riposte bool
 }
 
 type foe struct {
@@ -180,20 +187,25 @@ func (e *Engine) Attack(player, room, ref string) (Round, error) {
 
 	r := Round{NPC: npc.ID, EnemyFirst: p.enemyFirst, Outcome: Ongoing}
 	if p.enemyFirst {
-		e.counter(p, f, &r)
+		e.counter(p, f, &r, 1)
 	}
 	if r.Outcome == Ongoing {
 		e.strike(p, f, &r)
 	}
 	if r.Outcome == Ongoing && !p.enemyFirst {
-		e.counter(p, f, &r)
+		e.counter(p, f, &r, 1)
 	}
+	return e.finish(p, f, r), nil
+}
+
+// finish adds the HP to a round. A defeated player is shown with 0 HP, although
+// they already have their respawn HP.
+func (e *Engine) finish(p *fighter, f *foe, r Round) Round {
 	if r.Outcome != Defeated {
-		r.PlayerHP, r.TargetHP = p.hp, f.hp
-	} else {
-		r.TargetHP = f.hp
+		r.PlayerHP = p.hp
 	}
-	return r, nil
+	r.TargetHP = f.hp
+	return r
 }
 
 // fighter returns the state of the player, creating it at full HP.
@@ -234,7 +246,12 @@ func (e *Engine) damage(attack int) (damage int, critical bool) {
 
 // strike is the player's hit.
 func (e *Engine) strike(p *fighter, f *foe, r *Round) {
-	r.Damage, r.Critical = e.damage(BaseAttack + e.world.AttackBonus(p.name))
+	attack := BaseAttack + e.world.AttackBonus(p.name)
+	if p.riposte {
+		attack += attack / 2
+		p.riposte = false
+	}
+	r.Damage, r.Critical = e.damage(attack)
 	f.hp = max(0, f.hp-r.Damage)
 	e.emit(f, Event{Kind: EventAttack, Player: p.name, Damage: r.Damage, HP: f.hp})
 	if f.hp == 0 {
@@ -243,9 +260,10 @@ func (e *Engine) strike(p *fighter, f *foe, r *Round) {
 	}
 }
 
-// counter is the enemy's hit.
-func (e *Engine) counter(p *fighter, f *foe, r *Round) {
-	r.Counter, _ = e.damage(f.npc.Attack)
+// counter is the enemy's hit, divided by divisor.
+func (e *Engine) counter(p *fighter, f *foe, r *Round, divisor int) {
+	damage, _ := e.damage(f.npc.Attack)
+	r.Counter = max(1, damage/divisor)
 	p.hp = max(0, p.hp-r.Counter)
 	e.emit(f, Event{Kind: EventCounter, Player: p.name, Damage: r.Counter, HP: p.hp})
 	if p.hp == 0 {
@@ -263,7 +281,7 @@ func (e *Engine) defeat(killer *fighter, f *foe) {
 	for _, p := range e.fighters {
 		if p.target == f.npc.ID {
 			participants = append(participants, p.name)
-			p.target = ""
+			p.target, p.riposte = "", false
 		}
 	}
 	slices.Sort(participants)
@@ -282,7 +300,7 @@ func (e *Engine) defeat(killer *fighter, f *foe) {
 // disengage takes p out of its fight. An enemy nobody fights recovers.
 func (e *Engine) disengage(p *fighter) {
 	id := p.target
-	p.target = ""
+	p.target, p.riposte = "", false
 	if id == "" {
 		return
 	}
@@ -313,7 +331,10 @@ type Status struct {
 func (e *Engine) Status(player string) Status {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	p := e.fighter(player)
+	return e.fighter(player).status()
+}
+
+func (p *fighter) status() Status {
 	s := Status{HP: p.hp, MaxHP: MaxHP, State: "healthy", Target: p.target}
 	switch {
 	case p.target != "":

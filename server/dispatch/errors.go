@@ -44,6 +44,9 @@ var (
 	ErrNotInvited           = &ProtocolError{403, "NOT_INVITED"}
 	ErrPlayerNotFound       = &ProtocolError{404, "PLAYER_NOT_FOUND"}
 	ErrInCombat             = &ProtocolError{409, "IN_COMBAT"}
+	ErrNotInCombat          = &ProtocolError{409, "NOT_IN_COMBAT"}
+	ErrNotSafeRoom          = &ProtocolError{409, "NOT_SAFE_ROOM"}
+	ErrNotUsable            = &ProtocolError{409, "ITEM_NOT_USABLE"}
 	ErrRateLimited          = &ProtocolError{429, "RATE_LIMITED"}
 	ErrInternal             = &ProtocolError{500, "INTERNAL_ERROR"}
 	// ErrNotImplemented is temporary, until every RFC command has a handler.
@@ -69,6 +72,9 @@ var errorMap = []struct {
 	{game.ErrNPCNotFound, ErrNPCNotFound},
 	{combat.ErrNotHostile, ErrNotHostile},
 	{combat.ErrInCombat, ErrInCombat},
+	{combat.ErrNotInCombat, ErrNotInCombat},
+	{combat.ErrNotSafe, ErrNotSafeRoom},
+	{game.ErrNotUsable, ErrNotUsable},
 }
 
 // toProtocolError maps any error to the one sent to the client. The second

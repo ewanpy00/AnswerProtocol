@@ -33,7 +33,7 @@ var (
 type Options struct {
 	Commands netio.Limit
 	Chat     netio.Limit
-	// Combat runs ATTACK and STATUS. Without it, as with the demo world, they
+	// Combat runs ATTACK, STATUS and the other combat commands. Without it, as with the demo world, they
 	// answer 501.
 	Combat *combat.Engine
 	// Now is the clock; time.Now if nil.
@@ -86,6 +86,11 @@ func NewRouter(log *logging.Logger, players *session.Registry, hub *events.Hub, 
 	} else {
 		r.routes["ATTACK"] = route{handle: handleAttack}
 		r.routes["STATUS"] = route{handle: handleStatus}
+		// Extensions, see P6.
+		r.routes["DEFEND"] = route{handle: handleDefend}
+		r.routes["FLEE"] = route{handle: handleFlee}
+		r.routes["REST"] = route{handle: handleRest}
+		r.routes["USE"] = route{handle: handleUse}
 		r.combat.Listen(r.onCombat)
 	}
 	for _, name := range missing {

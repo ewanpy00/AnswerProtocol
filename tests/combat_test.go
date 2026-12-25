@@ -108,3 +108,28 @@ func TestDeathAndRespawn(t *testing.T) {
 	alice.do("STATUS", `OK {"hp":50,"max_hp":100,"status":"wounded"}`)
 	alice.do("TALK bard", "OK La.")
 }
+
+func TestExtraCombatCommands(t *testing.T) {
+	alice, bob := arenaPair(t)
+	alice.do("DEFEND", "ERR 409 NOT_IN_COMBAT")
+	alice.do("FLEE", "ERR 409 NOT_IN_COMBAT")
+	alice.do("REST", "ERR 409 NOT_SAFE_ROOM")
+	alice.do("USE potion", "ERR 404 ITEM_NOT_IN_INVENTORY")
+	alice.do("USE", "ERR 400 BAD_SYNTAX")
+
+	alice.do("ATTACK dragon", `OK {"attacker_hp":0,"target_hp":990,"damage":10,"status":"defeated",`+
+		`"target":"npc.dragon","counter_damage":200,"critical":false,"first":"player","room":"loc.hall"}`)
+	alice.do("REST", `OK {"hp":100,"max_hp":100,"status":"healthy"}`)
+
+	for range 4 {
+		bob.expectPrefix("EVT ROOM ")
+	}
+	bob.do("ATTACK rat", `OK {"attacker_hp":97,"target_hp":5,"damage":10,"status":"combat",`+
+		`"target":"npc.rat","counter_damage":3,"critical":false,"first":"player"}`)
+	bob.do("REST", "ERR 409 IN_COMBAT")
+	bob.do("DEFEND", `OK {"attacker_hp":96,"target_hp":5,"damage":0,"status":"combat",`+
+		`"target":"npc.rat","counter_damage":1,"critical":false,"first":"player"}`)
+	// The fixed roll of this test makes FLEE fail.
+	bob.do("FLEE", `OK {"attacker_hp":93,"target_hp":5,"damage":0,"status":"combat",`+
+		`"target":"npc.rat","counter_damage":3,"critical":false,"first":"player"}`)
+}

@@ -55,6 +55,83 @@ func handleStatus(c *connection, args string) (string, error) {
 	return toJSON(statusReply{HP: s.HP, MaxHP: s.MaxHP, Status: s.State, Target: s.Target})
 }
 
+type useReply struct {
+	Used          string `json:"used"`
+	HP            int    `json:"hp"`
+	MaxHP         int    `json:"max_hp"`
+	Status        string `json:"status"`
+	CounterDamage int    `json:"counter_damage"`
+	Room          string `json:"room,omitempty"`
+}
+
+func handleDefend(c *connection, args string) (string, error) {
+	if args != "" {
+		return "", ErrBadSyntax
+	}
+	round, err := c.router.combat.Defend(c.session.Name())
+	if err != nil {
+		return "", err
+	}
+	return c.roundReply(round)
+}
+
+func handleFlee(c *connection, args string) (string, error) {
+	if args != "" {
+		return "", ErrBadSyntax
+	}
+	round, err := c.router.combat.Flee(c.session.Name())
+	if err != nil {
+		return "", err
+	}
+	return c.roundReply(round)
+}
+
+func handleRest(c *connection, args string) (string, error) {
+	if args != "" {
+		return "", ErrBadSyntax
+	}
+	roomID, _, err := c.currentRoom()
+	if err != nil {
+		return "", err
+	}
+	s, err := c.router.combat.Rest(c.session.Name(), roomID)
+	if err != nil {
+		return "", err
+	}
+	c.router.log.Info("player_rested", c.fields("room", roomID, "hp", s.HP)...)
+	return toJSON(statusReply{HP: s.HP, MaxHP: s.MaxHP, Status: s.State})
+}
+
+func handleUse(c *connection, args string) (string, error) {
+	if args == "" {
+		return "", ErrBadSyntax
+	}
+	id, round, err := c.router.combat.Use(c.session.Name(), args)
+	if err != nil {
+		return "", err
+	}
+	c.router.log.Info("item_used", c.fields("item", id, "hp", round.PlayerHP)...)
+	s := c.router.combat.Status(c.session.Name())
+	reply := useReply{Used: id, HP: s.HP, MaxHP: s.MaxHP, Status: s.State, CounterDamage: round.Counter}
+	if round.Outcome == combat.Defeated {
+		reply.HP, reply.Status = 0, string(combat.Defeated)
+		if reply.Room, err = c.respawn(); err != nil {
+			return "", err
+		}
+	}
+	return toJSON(reply)
+}
+
+// respawn moves a defeated player to the safe room and returns it.
+func (c *connection) respawn() (string, error) {
+	room := c.router.combat.SafeRoom()
+	if _, ok := c.router.hub.Move(c.session.Name(), room); !ok {
+		return "", ErrPlayerNotFound
+	}
+	c.router.log.Info("player_respawned", c.fields("room", room, "hp", combat.RespawnHP)...)
+	return room, nil
+}
+
 // roundReply answers a combat round and moves a defeated player to the safe
 // room.
 func (c *connection) roundReply(round combat.Round) (string, error) {
@@ -67,11 +144,11 @@ func (c *connection) roundReply(round combat.Round) (string, error) {
 		reply.First = "enemy"
 	}
 	if round.Outcome == combat.Defeated {
-		reply.Room = c.router.combat.SafeRoom()
-		if _, ok := c.router.hub.Move(c.session.Name(), reply.Room); !ok {
-			return "", ErrPlayerNotFound
+		room, err := c.respawn()
+		if err != nil {
+			return "", err
 		}
-		c.router.log.Info("player_respawned", c.fields("room", reply.Room, "hp", combat.RespawnHP)...)
+		reply.Room = room
 	}
 	return toJSON(reply)
 }
@@ -89,6 +166,12 @@ func (r *Router) onCombat(ev combat.Event) {
 		line = fmt.Sprintf("%s %s %d %d", ev.NPC, ev.Player, ev.Damage, ev.HP)
 	case combat.EventVictory:
 		name = "combat_victory"
+		line = ev.Player + " " + ev.NPC
+	case combat.EventDefend:
+		name = "combat_defend"
+		line = ev.Player + " " + ev.NPC
+	case combat.EventFlee:
+		name = "combat_flee"
 		line = ev.Player + " " + ev.NPC
 	case combat.EventDeath:
 		name = "combat_death"
