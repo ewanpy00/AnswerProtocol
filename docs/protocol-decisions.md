@@ -31,6 +31,10 @@ The RFC has no errors for invalid input. **Extension:**
 | `ERR 403 NOT_INVITED` | `GROUP JOIN` without an invitation (also when the named player has no group, so group membership is not revealed) |
 | `ERR 403 NOT_GROUP_LEADER` | `GROUP INVITE` by a non-leader |
 | `ERR 404 PLAYER_NOT_FOUND` | `GROUP INVITE` of an unknown player |
+| `ERR 409 IN_COMBAT` | `MOVE`, `REST` or `ATTACK` of another enemy while fighting |
+| `ERR 409 NOT_IN_COMBAT` | `DEFEND` or `FLEE` outside a fight |
+| `ERR 409 NOT_SAFE_ROOM` | `REST` outside the safe room |
+| `ERR 409 ITEM_NOT_USABLE` | `USE` of an item that does nothing |
 | `ERR 429 RATE_LIMITED` | Command or chat limit exceeded |
 | `ERR 500 INTERNAL_ERROR` | Unexpected server failure |
 | `ERR 501 NOT_IMPLEMENTED` | Temporary: an RFC command without a handler yet. Must be gone before release |
@@ -93,6 +97,50 @@ The RFC does not say who receives what. We do this:
 - A response always comes before the events that the same command causes for
   the sender.
 
+## P6 — Combat (Implemented, Ivan)
+
+Rules are in `docs/combat.md`. `ATTACK` and `STATUS` follow the RFC; the
+fields after `status` and everything else below are extensions.
+
+`ATTACK`, `DEFEND` and `FLEE` answer with one line of JSON:
+
+```
+OK {"attacker_hp":97,"target_hp":5,"damage":10,"status":"combat","target":"npc.rat","counter_damage":3,"critical":false,"first":"player"}
+```
+
+- `status`: `combat`, `victory`, `defeated` or `fled`.
+- `damage` and `counter_damage`: dealt and received this round, 0 if none.
+- `first`: who won initiative, `player` or `enemy`.
+- `room`: only with `defeated`, where the player respawned. `attacker_hp` is 0
+  there; `STATUS` then shows the respawn HP.
+
+`STATUS` and `REST` answer `OK {"hp":80,"max_hp":100,"status":"healthy"}`, with
+`status` one of `healthy`, `wounded`, `combat`, and `target` during a fight.
+
+`USE` answers
+`OK {"used":"item.potion","hp":70,"max_hp":100,"status":"wounded","counter_damage":0}`,
+with `room` if the enemy's hit defeated the player.
+
+Events go to everyone in the room **except the player who acted**, who has the
+response. Clients that do not know them can ignore them.
+
+| Event | Meaning |
+|-------|---------|
+| `EVT ROOM COMBAT ATTACK <player> <npc> <damage> <npc_hp>` | A player hit an enemy |
+| `EVT ROOM COMBAT COUNTER <npc> <player> <damage> <player_hp>` | An enemy hit a player |
+| `EVT ROOM COMBAT DEFEND <player> <npc>` | A player blocks |
+| `EVT ROOM COMBAT FLEE <player> <npc>` | A player got away |
+| `EVT ROOM COMBAT VICTORY <player> <npc>` | The enemy fell; `<player>` dealt the last blow |
+| `EVT ROOM COMBAT DEATH <player> <npc>` | A player was defeated; `PRESENCE LEAVE` follows |
+| `EVT ROOM COMBAT SPAWN <npc>` | The enemy is back |
+
+Log events: `combat_attack`, `combat_counter`, `combat_defend`, `combat_flee`,
+`combat_victory`, `combat_death`, `enemy_respawned`, `player_respawned`,
+`player_rested`, `item_used`.
+
+The demo world (`-world demo`) has no enemies; combat commands are not
+available there.
+
 ## P8 — `TALK` response (Implemented as RFC, Ivan)
 
 The server answers `OK <text>` as in the RFC. The JSON form from the subject's
@@ -143,7 +191,5 @@ Format and rules of `world/world.yaml`; enforced by `server/world` at start-up.
 
 ## To be filled
 
-- P6 — combat events (Ivan)
 - P7 — quest completion (User2)
-- P8 — `TALK` response format (Ivan)
 - P9 — IDs vs display names in `LOOK` (Ivan)

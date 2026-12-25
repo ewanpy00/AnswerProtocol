@@ -40,25 +40,32 @@ are written against.
 | `Quest(id)`, `Quests()`, `QuestsFrom(npcType)` | Quest definitions from the world file |
 | `CheckRequirements() error` | Subject minimums (rooms, loop, branch, roles, items, quests) |
 
-Not yet in the interface: `ATTACK` and `STATUS` (combat, Ivan) and `QUEST` and
-`QUESTS` (quests, User2) currently answer `ERR 501 NOT_IMPLEMENTED`, and the
-quest hooks (`Quest.OnEvent` on take, drop, kill, talk) still have to be called
-from the handlers in `server/dispatch/handlers.go`.
+Combat uses `FindNPC`, `SafeRoom`, `SetNPCDefeated`, `AttackBonus` and
+`UseItem`.
+
+Not yet in the interface: `QUEST` and `QUESTS` (User2) answer
+`ERR 501 NOT_IMPLEMENTED`, and the quest hooks (`Quest.OnEvent` on take, drop,
+kill, talk) still have to be called from `server/dispatch`.
+
+## Combat (provided by Ivan)
+
+`server/combat.Engine`: `Attack`, `Defend`, `Flee`, `Rest`, `Use`, `Status`,
+`InCombat`, `Remove`; see `docs/combat.md`. Kills reach the dispatcher as
+`combat.EventVictory` in `Router.onCombat`.
 
 ## Event hub (provided by Ivan)
 
 `server/events.Hub` tracks every player's room and group and delivers events.
-Game logic that needs to notify players (combat results, quest completion)
-adds a method there, for example `Hub.Room(name)` plus a send to the room, so
-that audiences stay consistent. Delivery never blocks.
+Game logic notifies players through it: `Hub.Send` for one player,
+`Hub.SendRoom` for a room. Delivery never blocks.
 
 ## Logger (provided by Ivan)
 
 `server/logging.Logger`: `Info`, `Warn`, `Error(event string, keyvals...)`.
 One JSON object per line with `time`, `level`, `event` and the given fields.
 Use `player` as the key for the acting player. Events already used:
-`item_taken`, `item_dropped`, `player_moved`, `group_*`, `npc_talk`. Ivan adds
-`combat_*`, User2 adds `quest_*`.
+`item_taken`, `item_dropped`, `item_used`, `player_moved`, `group_*`,
+`npc_talk`, `combat_*`. User2 adds `quest_*`.
 
 ## Client protocol library (provided by Ivan, used by both clients)
 
