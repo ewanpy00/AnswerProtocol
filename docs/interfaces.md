@@ -3,7 +3,7 @@
 Implements `DEVELOPMENT_PLAN.md` §5. Code against these; announce a change
 before making it.
 
-## World API (provided by User2, consumed by Ivan)
+## World API (provided by Ivan, used by the dispatcher and the quest system)
 
 Defined in `server/game/world.go` as the `game.World` interface:
 
@@ -40,8 +40,8 @@ are written against.
 | `Quest(id)`, `Quests()`, `QuestsFrom(npcType)` | Quest definitions from the world file |
 | `CheckRequirements() error` | Subject minimums (rooms, loop, branch, roles, items, quests) |
 
-Not yet in the interface (User2 adds them with combat and quests): `ATTACK`,
-`STATUS`, `QUEST`, `QUESTS` currently answer `ERR 501 NOT_IMPLEMENTED`, and the
+Not yet in the interface: `ATTACK` and `STATUS` (combat, Ivan) and `QUEST` and
+`QUESTS` (quests, User2) currently answer `ERR 501 NOT_IMPLEMENTED`, and the
 quest hooks (`Quest.OnEvent` on take, drop, kill, talk) still have to be called
 from the handlers in `server/dispatch/handlers.go`.
 
@@ -57,8 +57,8 @@ that audiences stay consistent. Delivery never blocks.
 `server/logging.Logger`: `Info`, `Warn`, `Error(event string, keyvals...)`.
 One JSON object per line with `time`, `level`, `event` and the given fields.
 Use `player` as the key for the acting player. Events already used:
-`item_taken`, `item_dropped`, `player_moved`, `group_*`, `npc_talk`. User2 adds
-`combat_*` and `quest_*`.
+`item_taken`, `item_dropped`, `player_moved`, `group_*`, `npc_talk`. Ivan adds
+`combat_*`, User2 adds `quest_*`.
 
 ## Client protocol library (provided by Ivan, used by both clients)
 

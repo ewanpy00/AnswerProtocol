@@ -1,6 +1,6 @@
 // Package demoworld is a small hard-coded world that implements game.World. It
 // lets the server, the clients and the tests run before the real YAML loader
-// (User2) exists. It is not the deliverable world.
+// exists. It is not the deliverable world.
 package demoworld
 
 import (

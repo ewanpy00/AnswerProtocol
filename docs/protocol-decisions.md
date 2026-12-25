@@ -114,7 +114,7 @@ Defaults, configurable by flags (`-conns-per-min`, `-no-limits`):
 Idle or half-dead connections are detected by TCP keep-alive (Go enables it on
 accepted connections by default).
 
-## World data (Proposed, User2)
+## World data (Proposed, Ivan)
 
 Format and rules of `world/world.yaml`; enforced by `server/world` at start-up.
 
@@ -141,9 +141,9 @@ Format and rules of `world/world.yaml`; enforced by `server/world` at start-up.
   impossible quests (for example fetching more items than spawn) and unused
   definitions are errors; all of them are reported at once.
 
-## Owned by User2 (to be filled)
+## To be filled
 
-- P6 — combat events
-- P7 — quest completion
-- P8 — `TALK` response format
-- P9 — IDs vs display names in `LOOK`
+- P6 — combat events (Ivan)
+- P7 — quest completion (User2)
+- P8 — `TALK` response format (Ivan)
+- P9 — IDs vs display names in `LOOK` (Ivan)

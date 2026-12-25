@@ -1,5 +1,5 @@
-// Package game defines the contract between the server core (Ivan) and the
-// world model (User2). The dispatcher only talks to the world through World, so
+// Package game defines the contract between the server core and the world
+// model. The dispatcher only talks to the world through World, so
 // the real loader and the demo world are interchangeable.
 package game
 

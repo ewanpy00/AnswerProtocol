@@ -1,4 +1,4 @@
 // Package combat implements the combat system.
 //
-// Owner: User2.
+// Owner: Ivan.
 package combat
