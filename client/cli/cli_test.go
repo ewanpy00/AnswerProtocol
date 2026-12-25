@@ -61,6 +61,17 @@ func TestRender(t *testing.T) {
 		{renderResponse(protocol.Response{OK: true, Data: `["item.a","item.b"]`}), "You carry: item.a, item.b"},
 		{renderResponse(protocol.Response{OK: true, Data: "[]"}), "You carry nothing."},
 		{renderResponse(protocol.Response{OK: true, Data: "room=loc.x"}), "room=loc.x"},
+		{renderResponse(protocol.Response{OK: true, Data: `{"attacker_hp":80,"target_hp":15,"damage":10,"status":"combat"}`}),
+			"You hit for 10 (enemy HP 15). Your HP: 80."},
+		{renderResponse(protocol.Response{OK: true, Data: `{"attacker_hp":0,"target_hp":9,"damage":10,"counter_damage":7,"status":"defeated","room":"loc.chapel"}`}),
+			"You hit for 10 (enemy HP 9). You take 7 damage. Your HP: 0. You were defeated. You wake up in loc.chapel."},
+		{renderResponse(protocol.Response{OK: true, Data: `{"hp":80,"max_hp":100,"status":"healthy"}`}), "HP 80/100, healthy."},
+		{renderResponse(protocol.Response{OK: true, Data: `{"used":"item.potion","hp":70,"max_hp":100,"status":"wounded"}`}),
+			"You use item.potion. HP 70/100, wounded."},
+		{renderResponse(protocol.Response{OK: true, Data: `{"quest_id":"x"}`}), `{"quest_id":"x"}`},
+		{renderEvent(protocol.Event{Category: "ROOM", Type: "COMBAT", Data: "ATTACK bob npc.wolf 10 20"}), "* bob hits npc.wolf for 10 (HP 20)"},
+		{renderEvent(protocol.Event{Category: "ROOM", Type: "COMBAT", Data: "SPAWN npc.wolf"}), "* npc.wolf appears"},
+		{renderEvent(protocol.Event{Category: "ROOM", Type: "COMBAT", Data: "?", Raw: "EVT ROOM COMBAT ?"}), "< EVT ROOM COMBAT ?"},
 	}
 	for _, tt := range tests {
 		if tt.got != tt.want {
