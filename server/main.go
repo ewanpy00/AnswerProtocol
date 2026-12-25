@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ewanpy00/AnswerProtocol/server/combat"
 	"github.com/ewanpy00/AnswerProtocol/server/demoworld"
 	"github.com/ewanpy00/AnswerProtocol/server/dispatch"
 	"github.com/ewanpy00/AnswerProtocol/server/events"
@@ -66,6 +67,9 @@ func run() error {
 	opts := dispatch.Options{}
 	if !*noLimits {
 		opts.Commands, opts.Chat = dispatch.DefaultCommandLimit, dispatch.DefaultChatLimit
+	}
+	if w, ok := gameWorld.(combat.World); ok {
+		opts.Combat = combat.New(w, combat.Options{})
 	}
 	router := dispatch.NewRouter(log, session.NewRegistry(), events.NewHub(), gameWorld, opts)
 	server := netio.NewServer(router.Accept, func(err error) {

@@ -12,6 +12,7 @@ import (
 	"github.com/ewanpy00/AnswerProtocol/server/demoworld"
 	"github.com/ewanpy00/AnswerProtocol/server/dispatch"
 	"github.com/ewanpy00/AnswerProtocol/server/events"
+	"github.com/ewanpy00/AnswerProtocol/server/game"
 	"github.com/ewanpy00/AnswerProtocol/server/logging"
 	"github.com/ewanpy00/AnswerProtocol/server/netio"
 	"github.com/ewanpy00/AnswerProtocol/server/session"
@@ -22,6 +23,8 @@ type Config struct {
 	Router dispatch.Options
 	// ConnLimiter, if set, limits connections per IP.
 	ConnLimiter *netio.ConnLimiter
+	// World is the world to serve; the demo world if nil.
+	World game.World
 }
 
 // Server is a running test server.
@@ -32,7 +35,7 @@ type Server struct {
 	Stop    func()
 }
 
-// Start runs a server with the demo world until the test ends or Stop is
+// Start runs a server until the test ends or Stop is
 // called.
 func Start(t *testing.T, cfg Config) *Server {
 	t.Helper()
@@ -42,7 +45,10 @@ func Start(t *testing.T, cfg Config) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router := dispatch.NewRouter(log, players, hub, demoworld.New(), cfg.Router)
+	if cfg.World == nil {
+		cfg.World = demoworld.New()
+	}
+	router := dispatch.NewRouter(log, players, hub, cfg.World, cfg.Router)
 	server := netio.NewServer(router.Accept, func(err error) { t.Log(err) })
 	if cfg.ConnLimiter != nil {
 		server.Admit = cfg.ConnLimiter.Admit

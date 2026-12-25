@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ewanpy00/AnswerProtocol/server/combat"
 	"github.com/ewanpy00/AnswerProtocol/server/events"
 	"github.com/ewanpy00/AnswerProtocol/server/game"
 	"github.com/ewanpy00/AnswerProtocol/server/logging"
@@ -32,6 +33,9 @@ var (
 type Options struct {
 	Commands netio.Limit
 	Chat     netio.Limit
+	// Combat runs ATTACK and STATUS. Without it, as with the demo world, they
+	// answer 501.
+	Combat *combat.Engine
 	// Now is the clock; time.Now if nil.
 	Now func() time.Time
 }
@@ -51,6 +55,7 @@ type Router struct {
 	players *session.Registry
 	hub     *events.Hub
 	world   game.World
+	combat  *combat.Engine
 	opts    Options
 	routes  map[string]route
 }
@@ -60,7 +65,7 @@ func NewRouter(log *logging.Logger, players *session.Registry, hub *events.Hub, 
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	r := &Router{log: log, players: players, hub: hub, world: world, opts: opts}
+	r := &Router{log: log, players: players, hub: hub, world: world, combat: opts.Combat, opts: opts}
 	r.routes = map[string]route{
 		"CONNECT":   {handle: handleConnect, public: true},
 		"QUIT":      {handle: handleQuit, public: true},
@@ -74,8 +79,16 @@ func NewRouter(log *logging.Logger, players *session.Registry, hub *events.Hub, 
 		"INVENTORY": {handle: handleInventory},
 		"TALK":      {handle: handleTalk},
 	}
-	// Known commands whose handlers belong to the combat and quest systems.
-	for _, name := range []string{"ATTACK", "STATUS", "QUEST", "QUESTS"} {
+	// RFC commands of systems that are not there.
+	missing := []string{"QUEST", "QUESTS"}
+	if r.combat == nil {
+		missing = append(missing, "ATTACK", "STATUS")
+	} else {
+		r.routes["ATTACK"] = route{handle: handleAttack}
+		r.routes["STATUS"] = route{handle: handleStatus}
+		r.combat.Listen(r.onCombat)
+	}
+	for _, name := range missing {
 		r.routes[name] = route{handle: handleNotImplemented}
 	}
 	return r
@@ -219,6 +232,9 @@ func (c *connection) leave() {
 		return
 	}
 	name := c.session.Name()
+	if c.router.combat != nil {
+		c.router.combat.Remove(name)
+	}
 	room, _ := c.router.hub.Room(name)
 	for _, id := range c.router.world.RemovePlayer(name, room) {
 		c.router.log.Info("item_dropped", "player", name, "item", id, "room", room, "cause", "disconnect")

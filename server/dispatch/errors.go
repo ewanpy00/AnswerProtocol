@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/ewanpy00/AnswerProtocol/server/combat"
 	"github.com/ewanpy00/AnswerProtocol/server/events"
 	"github.com/ewanpy00/AnswerProtocol/server/game"
 	"github.com/ewanpy00/AnswerProtocol/server/session"
@@ -30,6 +31,7 @@ var (
 	ErrItemNotFound     = &ProtocolError{404, "ITEM_NOT_FOUND"}
 	ErrNotInInventory   = &ProtocolError{404, "ITEM_NOT_IN_INVENTORY"}
 	ErrNPCNotFound      = &ProtocolError{404, "NPC_NOT_FOUND"}
+	ErrNotHostile       = &ProtocolError{405, "NPC_NOT_HOSTILE"}
 	ErrConnectionFailed = &ProtocolError{900, "CONNECTION_FAILED"}
 
 	// Extensions.
@@ -41,6 +43,7 @@ var (
 	ErrNotLeader            = &ProtocolError{403, "NOT_GROUP_LEADER"}
 	ErrNotInvited           = &ProtocolError{403, "NOT_INVITED"}
 	ErrPlayerNotFound       = &ProtocolError{404, "PLAYER_NOT_FOUND"}
+	ErrInCombat             = &ProtocolError{409, "IN_COMBAT"}
 	ErrRateLimited          = &ProtocolError{429, "RATE_LIMITED"}
 	ErrInternal             = &ProtocolError{500, "INTERNAL_ERROR"}
 	// ErrNotImplemented is temporary, until every RFC command has a handler.
@@ -64,6 +67,8 @@ var errorMap = []struct {
 	{game.ErrItemNotFound, ErrItemNotFound},
 	{game.ErrNotInInventory, ErrNotInInventory},
 	{game.ErrNPCNotFound, ErrNPCNotFound},
+	{combat.ErrNotHostile, ErrNotHostile},
+	{combat.ErrInCombat, ErrInCombat},
 }
 
 // toProtocolError maps any error to the one sent to the client. The second

@@ -73,6 +73,9 @@ func handleMove(c *connection, args string) (string, error) {
 	if args == "" || strings.Contains(args, " ") {
 		return "", ErrBadSyntax
 	}
+	if c.router.combat != nil && c.router.combat.InCombat(c.session.Name()) {
+		return "", ErrInCombat
+	}
 	_, view, err := c.currentRoom()
 	if err != nil {
 		return "", err
