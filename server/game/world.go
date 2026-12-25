@@ -10,6 +10,7 @@ var (
 	ErrItemNotFound   = errors.New("item not found in room")
 	ErrNotInInventory = errors.New("item not in inventory")
 	ErrNPCNotFound    = errors.New("npc not found in room")
+	ErrNotUsable      = errors.New("item cannot be used")
 )
 
 // RoomView is a snapshot of a room.

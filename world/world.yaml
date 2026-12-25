@@ -5,8 +5,10 @@
 #   locations  rooms; exits use north/south/east/west/up/down; items and npcs
 #              list what spawns there, a repeated key spawns another instance
 #   items      item types; obtainable items spawn in rooms, the others are
-#              only handed out as quest rewards
-#   npcs       NPC types; role is dialogue, quest_giver or enemy
+#              only handed out as quest rewards; attack is a damage bonus while
+#              carried, heal makes the item usable with USE
+#   npcs       NPC types; role is dialogue, quest_giver or enemy; enemies have
+#              hp, attack and initiative
 #   quests     objective type is fetch, defeat or deliver
 #
 # Canonical IDs on the wire are "loc.<key>", "item.<key>" and "npc.<key>". A
@@ -148,10 +150,12 @@ items:
     name: "Healing Potion"
     description: "A red tonic brewed from silverleaf."
     obtainable: false
+    heal: 50
   sword:
     name: "Iron Sword"
     description: "A plain, well-balanced blade from the village forge."
     obtainable: false
+    attack: 5
   coin:
     name: "Silver Coin"
     description: "A worn coin stamped with the old king's face."
@@ -202,6 +206,7 @@ npcs:
     stats:
       hp: 12
       attack: 3
+      initiative: 4
   wolf:
     name: "Grey Wolf"
     description: "A lean wolf with a torn ear and hungry eyes."
@@ -210,6 +215,7 @@ npcs:
     stats:
       hp: 30
       attack: 6
+      initiative: 3
   skeleton:
     name: "Restless Skeleton"
     description: "Old bones held together by spite."
@@ -218,6 +224,7 @@ npcs:
     stats:
       hp: 45
       attack: 9
+      initiative: 0
 
 quests:
   fetch_herbs:

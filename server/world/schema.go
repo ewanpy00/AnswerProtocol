@@ -42,6 +42,10 @@ type itemDef struct {
 	// Obtainable items spawn in rooms. The others exist only once a quest
 	// hands them out as a reward.
 	Obtainable bool `yaml:"obtainable"`
+	// Attack is added to the damage of a player who carries the item.
+	Attack int `yaml:"attack"`
+	// Heal makes the item usable: USE consumes it and restores this much HP.
+	Heal int `yaml:"heal"`
 }
 
 type npcDef struct {
@@ -55,6 +59,8 @@ type npcDef struct {
 type npcStats struct {
 	HP     int `yaml:"hp"`
 	Attack int `yaml:"attack"`
+	// Initiative is added to the enemy's roll for who strikes first.
+	Initiative int `yaml:"initiative"`
 }
 
 type questDef struct {

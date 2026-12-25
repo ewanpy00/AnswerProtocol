@@ -45,6 +45,8 @@ type ItemType struct {
 	Name        string // "Healing Herb"
 	Description string
 	Obtainable  bool
+	Attack      int // damage bonus while carried
+	Heal        int // HP restored by USE; 0 means not usable
 }
 
 // NPC is an NPC instance with the data of its type.
@@ -57,6 +59,7 @@ type NPC struct {
 	Role        Role
 	HP          int // starting HP; enemies only
 	Attack      int // enemies only
+	Initiative  int // enemies only
 }
 
 // Quest is a quest definition. Giver, Objective.NPC and Objective.To are NPC
@@ -95,6 +98,8 @@ type npc struct {
 	kind string
 	room string
 	line int // next dialogue line
+	// defeated NPCs are out of the game until they respawn.
+	defeated bool
 }
 
 // World is the game world loaded from a YAML file. It implements game.World;
@@ -130,7 +135,10 @@ func build(f *file) *World {
 		npcs:    map[string]*npc{},
 	}
 	for key, it := range f.Items {
-		w.types[key] = ItemType{Key: key, Name: it.Name, Description: it.Description, Obtainable: it.Obtainable}
+		w.types[key] = ItemType{
+			Key: key, Name: it.Name, Description: it.Description,
+			Obtainable: it.Obtainable, Attack: it.Attack, Heal: it.Heal,
+		}
 	}
 	// Rooms in key order, so instance numbers do not depend on map order.
 	for _, key := range sortedKeys(f.Locations) {
@@ -202,7 +210,7 @@ func (w *World) Room(id string) (game.RoomView, bool) {
 		}
 	}
 	for npcID, n := range w.npcs {
-		if n.room == id {
+		if n.room == id && !n.defeated {
 			v.NPCs = append(v.NPCs, npcID)
 		}
 	}
@@ -285,8 +293,47 @@ func (w *World) FindNPC(roomID, ref string) (NPC, error) {
 	def := w.npcDefs[n.kind]
 	return NPC{
 		ID: id, Type: n.kind, Room: n.room, Name: def.Name, Description: def.Description,
-		Role: Role(def.Role), HP: def.Stats.HP, Attack: def.Stats.Attack,
+		Role: Role(def.Role), HP: def.Stats.HP, Attack: def.Stats.Attack, Initiative: def.Stats.Initiative,
 	}, nil
+}
+
+// SetNPCDefeated removes a defeated NPC from its room, or brings it back.
+func (w *World) SetNPCDefeated(id string, defeated bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if n, ok := w.npcs[id]; ok {
+		n.defeated = defeated
+	}
+}
+
+// AttackBonus returns the best damage bonus among the player's items. Bonuses
+// do not add up: only one weapon is used at a time.
+func (w *World) AttackBonus(player string) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	best := 0
+	for _, id := range w.heldBy(player, "") {
+		best = max(best, w.types[w.items[id].kind].Attack)
+	}
+	return best
+}
+
+// UseItem consumes the usable item in the player's inventory that ref names and
+// returns its ID and type. The error is game.ErrNotInInventory if the player
+// has no such item and game.ErrNotUsable if the item cannot be used.
+func (w *World) UseItem(player, ref string) (string, ItemType, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	id, ok := w.findItem(ref, func(it *item) bool { return it.holder == player })
+	if !ok {
+		return "", ItemType{}, game.ErrNotInInventory
+	}
+	kind := w.types[w.items[id].kind]
+	if kind.Heal <= 0 {
+		return "", ItemType{}, game.ErrNotUsable
+	}
+	delete(w.items, id)
+	return id, kind, nil
 }
 
 // ItemType returns the type of an item instance.
@@ -407,7 +454,7 @@ func (w *World) findItem(ref string, ok func(*item) bool) (string, bool) {
 func (w *World) findNPC(roomID, ref string) (string, bool) {
 	var ids []string
 	for id, n := range w.npcs {
-		if n.room == roomID && refers(ref, id, npcPrefix, n.kind, w.npcDefs[n.kind].Name) {
+		if n.room == roomID && !n.defeated && refers(ref, id, npcPrefix, n.kind, w.npcDefs[n.kind].Name) {
 			ids = append(ids, id)
 		}
 	}
