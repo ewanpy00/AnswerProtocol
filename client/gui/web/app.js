@@ -233,9 +233,10 @@ $("login").addEventListener("submit", async (e) => {
   e.preventDefault();
   setConnected(false, "Connecting...");
   me = $("name").value.trim();
+  // Clear before connecting: a server may send events right after CONNECT.
+  for (const id of ["log", "dialogue", "chat-GLOBAL", "chat-ROOM", "chat-GROUP"]) $(id).replaceChildren();
   const r = await api("/api/connect", { server: $("server").value.trim(), name: me });
   if (!r.ok) return setConnected(false, r.message);
-  for (const id of ["log", "dialogue", "chat-GLOBAL", "chat-ROOM", "chat-GROUP"]) $(id).replaceChildren();
   setConnected(true);
   await run("WHO", true);
   refresh();
