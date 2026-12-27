@@ -150,7 +150,7 @@ func (c *connection) Line(line string, lineErr error) {
 	defer c.router.mu.Unlock()
 	c.after = nil
 	if !c.commandBucket.Allow() {
-		c.router.log.Info("command_refused", c.fields("line", line)...)
+		c.router.log.Info("command_refused", c.fields("line", line, "response", ErrRateLimited.Line())...)
 		c.rejectFlood()
 		return
 	}
