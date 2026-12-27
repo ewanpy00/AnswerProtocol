@@ -80,8 +80,9 @@ func TestDefeatQuestWithBroadcasts(t *testing.T) {
 	if got["status"] != "combat" || got["target_hp"] != 18.0 || got["attacker_hp"] != 92.0 {
 		t.Fatalf("attack = %v", got)
 	}
-	bob.until("EVT COMBAT ATTACK alice npc.wolf 12 18")
-	bob.until("EVT COMBAT COUNTER npc.wolf alice 8 92")
+	// The wolf won initiative, so it strikes first.
+	bob.until("EVT ROOM COMBAT COUNTER npc.wolf alice 8 92")
+	bob.until("EVT ROOM COMBAT ATTACK alice npc.wolf 12 18")
 	if got := alice.ask("MOVE west"); got != "ERR 409 IN_COMBAT" {
 		t.Fatalf("move in combat: %q", got)
 	}
@@ -93,7 +94,7 @@ func TestDefeatQuestWithBroadcasts(t *testing.T) {
 		t.Fatalf("last attack = %v", got)
 	}
 	alice.until("EVT QUEST PROGRESS defeat_wolf 1/1")
-	bob.until("EVT COMBAT DEFEATED npc.wolf alice")
+	bob.until("EVT ROOM COMBAT VICTORY alice npc.wolf")
 
 	alice.walk("west", "north") // clearing, smithy
 	done := alice.object("QUEST smith")
@@ -106,35 +107,37 @@ func TestDefeatQuestWithBroadcasts(t *testing.T) {
 	}
 }
 
+// dieToSkeleton attacks once and then only defends, until the skeleton wins. It
+// returns the reply of the fatal round.
+func (c *client) dieToSkeleton() map[string]any {
+	c.t.Helper()
+	c.object("ATTACK skeleton")
+	for range 50 {
+		if r := c.object("DEFEND"); r["status"] == "defeated" {
+			return r
+		}
+	}
+	c.t.Fatal("never died")
+	return nil
+}
+
 func TestDeathMovesToSafeRoom(t *testing.T) {
 	s := gameServer(t)
 	alice := login(t, s, "alice")
 	alice.walk("west", "down") // crypt
-	for range 20 {
-		// Defending only, the skeleton eventually wins.
-		if alice.ask("ATTACK skeleton"); alice.object("STATUS")["status"] != "combat" {
-			break
-		}
-		for alice.object("STATUS")["status"] == "combat" {
-			r := alice.object("DEFEND")
-			if r["status"] == "defeat" {
-				alice.until("EVT COMBAT RESPAWN loc.chapel 50")
-				st := alice.object("STATUS")
-				if st["hp"] != 50.0 {
-					t.Fatalf("status after death = %v", st)
-				}
-				if look := alice.ask("LOOK"); !strings.Contains(look, `"id":"loc.chapel"`) {
-					t.Fatalf("look = %s", look)
-				}
-				alice.ask("TALK priest")
-				if st := alice.object("STATUS"); st["hp"] != 100.0 {
-					t.Fatalf("priest did not heal: %v", st)
-				}
-				return
-			}
-		}
+	if r := alice.dieToSkeleton(); r["room"] != "loc.chapel" {
+		t.Fatalf("respawn = %v", r)
 	}
-	t.Fatal("never died")
+	if st := alice.object("STATUS"); st["hp"] != 50.0 {
+		t.Fatalf("status after death = %v", st)
+	}
+	if look := alice.ask("LOOK"); !strings.Contains(look, `"id":"loc.chapel"`) {
+		t.Fatalf("look = %s", look)
+	}
+	alice.ask("TALK priest")
+	if st := alice.object("STATUS"); st["hp"] != 100.0 {
+		t.Fatalf("priest did not heal: %v", st)
+	}
 }
 
 func TestFetchQuestProgressAndErrors(t *testing.T) {
@@ -142,8 +145,9 @@ func TestFetchQuestProgressAndErrors(t *testing.T) {
 	alice := login(t, s, "alice")
 	for command, want := range map[string]string{
 		"ATTACK nobody": "ERR 404 NPC_NOT_FOUND",
-		"DEFEND":        "ERR 410 NOT_IN_COMBAT",
-		"FLEE":          "ERR 410 NOT_IN_COMBAT",
+		"DEFEND":        "ERR 409 NOT_IN_COMBAT",
+		"FLEE":          "ERR 409 NOT_IN_COMBAT",
+		"REST":          "ERR 409 NOT_SAFE_ROOM",
 		"USE herb":      "ERR 404 ITEM_NOT_IN_INVENTORY",
 		"QUESTS":        "OK []",
 	} {
@@ -156,7 +160,7 @@ func TestFetchQuestProgressAndErrors(t *testing.T) {
 	alice.walk("east") // garden
 	alice.ask("TAKE Healing Herb")
 	alice.until("EVT QUEST PROGRESS fetch_herbs 1/3")
-	if got := alice.ask("USE herb"); got != "ERR 411 ITEM_NOT_USABLE" {
+	if got := alice.ask("USE herb"); got != "ERR 409 ITEM_NOT_USABLE" {
 		t.Errorf("use herb: %q", got)
 	}
 	alice.ask("DROP herb")
@@ -174,19 +178,14 @@ func TestDeathEventOrder(t *testing.T) {
 	bob := login(t, s, "bob")
 	bob.walk("west", "down") // crypt
 	alice.walk("west", "down")
-	alice.ask("ATTACK skeleton")
-	for range 50 {
-		if r := alice.object("DEFEND"); r["status"] == "defeat" {
-			bob.until("EVT COMBAT DIED alice")
-			bob.expect("EVT ROOM PRESENCE LEAVE alice")
-			return
-		}
-	}
-	t.Fatal("never died")
+	alice.dieToSkeleton()
+	bob.until("EVT ROOM COMBAT DEATH alice npc.skeleton")
+	bob.expect("EVT ROOM PRESENCE LEAVE alice")
 }
 
-// TestFleeEventOrder checks the same for a player who escapes.
-func TestFleeEventOrder(t *testing.T) {
+// TestFleeEndsTheFight checks that FLEE is announced and frees the player to
+// move.
+func TestFleeEndsTheFight(t *testing.T) {
 	w, err := world.Load("../world/world.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -201,9 +200,27 @@ func TestFleeEventOrder(t *testing.T) {
 	bob.walk("east", "south", "south", "east") // den
 	alice.walk("east", "south", "south", "east")
 	alice.object("ATTACK wolf")
-	if r := alice.object("FLEE"); r["escaped"] != true || r["room"] != "loc.clearing" {
+	if r := alice.object("FLEE"); r["status"] != "fled" {
 		t.Fatalf("flee = %v", r)
 	}
-	bob.until("EVT COMBAT FLED alice")
-	bob.expect("EVT ROOM PRESENCE LEAVE alice")
+	bob.until("EVT ROOM COMBAT FLEE alice npc.wolf")
+	alice.walk("west")
+}
+
+// TestVictoryCreditsEveryoneWhoFought checks that a quest holder gets the
+// credit when somebody else deals the last blow.
+func TestVictoryCreditsEveryoneWhoFought(t *testing.T) {
+	s := gameServer(t)
+	alice := login(t, s, "alice")
+	bob := login(t, s, "bob")
+	bob.walk("east", "south") // smithy
+	bob.object("QUEST smith")
+	bob.walk("south", "east") // den
+	alice.walk("east", "south", "south", "east")
+	bob.object("ATTACK wolf")
+	alice.object("ATTACK wolf")
+	if got := alice.object("ATTACK wolf"); got["status"] != "victory" {
+		t.Fatalf("last attack = %v", got)
+	}
+	bob.until("EVT QUEST PROGRESS defeat_wolf 1/1")
 }

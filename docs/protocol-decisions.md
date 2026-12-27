@@ -31,11 +31,12 @@ The RFC has no errors for invalid input. **Extension:**
 | `ERR 403 NOT_INVITED` | `GROUP JOIN` without an invitation (also when the named player has no group, so group membership is not revealed) |
 | `ERR 403 NOT_GROUP_LEADER` | `GROUP INVITE` by a non-leader |
 | `ERR 404 PLAYER_NOT_FOUND` | `GROUP INVITE` of an unknown player |
+| `ERR 409 IN_COMBAT` | `MOVE`, `REST` or `ATTACK` of another enemy while fighting |
+| `ERR 409 NOT_IN_COMBAT` | `DEFEND` or `FLEE` outside a fight |
+| `ERR 409 NOT_SAFE_ROOM` | `REST` outside the safe room |
+| `ERR 409 ITEM_NOT_USABLE` | `USE` of an item that does nothing |
 | `ERR 429 RATE_LIMITED` | Command or chat limit exceeded |
 | `ERR 500 INTERNAL_ERROR` | Unexpected server failure |
-| `ERR 409 IN_COMBAT` | `MOVE` during a fight |
-| `ERR 410 NOT_IN_COMBAT` | `DEFEND` or `FLEE` outside a fight |
-| `ERR 411 ITEM_NOT_USABLE` | `USE` of an item with no effect |
 
 An empty line is answered with `ERR 400 BAD_SYNTAX`, so every line gets exactly
 one response.
@@ -94,9 +95,51 @@ The RFC does not say who receives what. We do this:
   disconnected.
 - A response always comes before the events that the same command causes for
   the sender.
-- When a player dies or flees, the others in the room receive the `EVT COMBAT`
-  lines (`COUNTER`, `DIED` or `FLED`) first and `EVT ROOM PRESENCE LEAVE`
-  after, so they see why the player left.
+- When a player dies or flees, the others in the room receive the
+  `EVT ROOM COMBAT` lines (`COUNTER` and `DEATH`) first and
+  `EVT ROOM PRESENCE LEAVE` after, so they see why the player left. A player who
+  flees stays in the room.
+
+## P6 — Combat (Implemented, Ivan)
+
+Rules are in `docs/combat.md`. `ATTACK` and `STATUS` follow the RFC; the
+fields after `status` and everything else below are extensions.
+
+`ATTACK`, `DEFEND` and `FLEE` answer with one line of JSON:
+
+```
+OK {"attacker_hp":97,"target_hp":5,"damage":10,"status":"combat","target":"npc.rat","counter_damage":3,"critical":false,"first":"player"}
+```
+
+- `status`: `combat`, `victory`, `defeated` or `fled`.
+- `damage` and `counter_damage`: dealt and received this round, 0 if none.
+- `first`: who won initiative, `player` or `enemy`.
+- `room`: only with `defeated`, where the player respawned. `attacker_hp` is 0
+  there; `STATUS` then shows the respawn HP.
+
+`STATUS` and `REST` answer `OK {"hp":80,"max_hp":100,"status":"healthy"}`, with
+`status` one of `healthy`, `wounded`, `combat`, and `target` during a fight.
+
+`USE` answers
+`OK {"used":"item.potion","hp":70,"max_hp":100,"status":"wounded","counter_damage":0}`,
+with `room` if the enemy's hit defeated the player.
+
+Events go to everyone in the room **except the player who acted**, who has the
+response. Clients that do not know them can ignore them.
+
+| Event | Meaning |
+|-------|---------|
+| `EVT ROOM COMBAT ATTACK <player> <npc> <damage> <npc_hp>` | A player hit an enemy |
+| `EVT ROOM COMBAT COUNTER <npc> <player> <damage> <player_hp>` | An enemy hit a player |
+| `EVT ROOM COMBAT DEFEND <player> <npc>` | A player blocks |
+| `EVT ROOM COMBAT FLEE <player> <npc>` | A player got away |
+| `EVT ROOM COMBAT VICTORY <player> <npc>` | The enemy fell; `<player>` dealt the last blow |
+| `EVT ROOM COMBAT DEATH <player> <npc>` | A player was defeated; `PRESENCE LEAVE` follows |
+| `EVT ROOM COMBAT SPAWN <npc>` | The enemy is back |
+
+Log events: `combat_attack`, `combat_counter`, `combat_defend`, `combat_flee`,
+`combat_victory`, `combat_death`, `enemy_respawned`, `player_respawned`,
+`player_rested`, `player_healed`, `item_used`.
 
 ## P8 — `TALK` response (Implemented as RFC, Ivan)
 
@@ -114,7 +157,7 @@ Defaults, configurable by flags (`-conns-per-min`, `-no-limits`):
 | Chat messages per client | burst 5, then 1/s | `ERR 429 RATE_LIMITED`, WARN `rate_limited` |
 | 100 refusals (commands and chat together) within 10 s | — | WARN `abuse_detected` (`flooding`), client disconnected |
 | New connections per IP | 30 per minute | Connection closed, WARN `abuse_detected` (`rapid_connections`) |
-| Outgoing queue per client | 256 messages | Client disconnected, WARN `slow_client_dropped` |
+| Outgoing queue per client | 1024 messages | Client disconnected, WARN `slow_client_dropped` |
 
 Idle or half-dead connections are detected by TCP keep-alive (Go enables it on
 accepted connections by default).
@@ -145,21 +188,6 @@ Format and rules of `world/world.yaml`; enforced by `server/world` at start-up.
 - **Validation.** Unknown fields, broken references, unreachable rooms,
   impossible quests (for example fetching more items than spawn) and unused
   definitions are errors; all of them are reported at once.
-
-## P6 — Combat (Implemented)
-
-RFC field names in `ATTACK` and `STATUS`, plus extra fields. Extra commands
-`DEFEND`, `FLEE`, `USE <item>`. `ATTACK` status is `combat`, `victory` or
-`defeat`. Others in the room receive:
-
-    EVT COMBAT ATTACK <player> <npc-id> <damage> <npc-hp>
-    EVT COMBAT COUNTER <npc-id> <player> <damage> <player-hp>
-    EVT COMBAT DEFEND <player>
-    EVT COMBAT DEFEATED <npc-id> <player>
-    EVT COMBAT DIED <player>
-    EVT COMBAT FLED <player>
-
-A player who dies receives `EVT COMBAT RESPAWN <room-id> <hp>`.
 
 ## P7 — Quest completion (Implemented)
 

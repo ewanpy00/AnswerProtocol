@@ -77,7 +77,7 @@ func handleMove(c *connection, args string) (string, error) {
 	if !ok {
 		return "", ErrNoExit
 	}
-	if c.router.combat.InCombat(c.session.Name(), view.ID) {
+	if c.router.combat.InCombat(c.session.Name()) {
 		return "", ErrInCombat
 	}
 	if _, exists := c.router.world.Room(dest); !exists {

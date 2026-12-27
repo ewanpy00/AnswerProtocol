@@ -133,14 +133,14 @@ The implementation covers the RFC 42TAP command and event requirements. Addition
 | Topic | Implementation choice |
 |---|---|
 | `WHO`, `TALK` | Uses the RFC response formats (`players=<n>` and plain text) rather than the JSON formats shown in some subject examples. Both clients also accept the JSON form used by other servers. |
-| Additional error codes | `202`, `400`, `403`, `404 PLAYER_NOT_FOUND`, `409 IN_COMBAT`, `410 NOT_IN_COMBAT`, `411 ITEM_NOT_USABLE`, `429`, `500`. |
-| Additional commands | `DEFEND`, `FLEE`, `USE <item>`. |
-| Additional events | `EVT COMBAT ...`, `EVT QUEST ...`. |
-| Additional reply fields | `ATTACK`: `target`, `counter_damage`, `critical`; `STATUS`: `target`, `target_hp`; `QUEST`: `progress`, `reward_item`. |
+| Additional error codes | `202`, `400`, `403`, `404 PLAYER_NOT_FOUND`, `409 IN_COMBAT`, `409 NOT_IN_COMBAT`, `409 NOT_SAFE_ROOM`, `409 ITEM_NOT_USABLE`, `429`, `500`. |
+| Additional commands | `DEFEND`, `FLEE`, `REST`, `USE <item>`. |
+| Additional events | `EVT ROOM COMBAT ...`, `EVT QUEST ...`. |
+| Additional reply fields | `ATTACK`: `target`, `counter_damage`, `critical`, `first`, `room` (after a defeat); `STATUS`: `target`; `QUEST`: `progress`, `reward_item`. |
 | Line endings | LF is sent; a trailing CR is accepted. |
 | Player names | 1–32 letters, digits, underscores, or hyphens. Names must be unique, ignoring case. |
 | Limits | 1024 bytes per line, command and chat rate limits, and connection limits per IP. 100 refusals within a 10-second window disconnect a client. |
-| Event ordering | A command response is sent before the events it causes. On death or escape, room members receive the `EVT COMBAT` events before `PRESENCE LEAVE`. |
+| Event ordering | A command response is sent before the events it causes. On death, room members receive the `EVT ROOM COMBAT` events before `PRESENCE LEAVE`. |
 
 **CLI interface**
 
@@ -179,65 +179,50 @@ The GUI derives readable labels from those IDs. For example, `item.herb.2` is di
 
 Buttons send the item ID, while the "By name or ID" input also accepts display names.
 
-## Combat System
+Combat is turn-based and driven by the player: **each combat command is one round** against one enemy. Nothing happens between commands, so there are no timers to synchronise between clients. A fight starts with `ATTACK <enemy>`; enemies never attack first. A player fights one enemy at a time and cannot `MOVE` while fighting.
 
-Combat is turn-based: **one command represents one turn**.
+### Initiative
 
-The player initiated the fight, so the player always acts first. The enemy counterattacks if it survives the player's action.
+Rolled once, when the fight starts, and kept until it ends. The player rolls 1–20 + 2, the enemy 1–20 + its `initiative`. The higher total strikes first in every `ATTACK` round; the player wins ties. An enemy that strikes first can defeat the player before the player's blow.
 
-### Damage calculations
+### Damage
 
-| Action | Formula or effect |
-|---|---|
-| Player damage | 8 + weapon bonus + random damage (0–4) |
-| Critical hit | 10% chance to double player damage |
-| DEFEND bonus | Adds 3 damage to the next player attack |
-| Enemy damage | Enemy attack + random damage (0–2) |
-| Defensive reduction | Incoming damage is halved, rounded down |
+| Item | Rule |
+|------|------|
+| Hit | attack ± 2, at least 1 |
+| Critical hit | 10% chance to double the damage |
+| Player attack | 10, plus the best weapon carried (Iron Sword: +5); weapons do not add up |
+| `DEFEND` | the enemy does half damage (at least 1), and the next attack does half as much again |
 
 ### Combat commands
 
 | Command | Effect |
-|---|---|
-| `ATTACK <npc>` | Attack an enemy. Returns `405` when the target is not an enemy. |
-| `DEFEND` | Skip attacking, reduce incoming damage by half, and gain +3 damage on the next attack. |
-| `FLEE` | 60% chance to escape through a random exit. Failure results in an enemy attack. |
-| `USE <item>` | Use a healing item. During combat, this consumes the player's turn. |
-| `STATUS` | Display `hp`, `max_hp`, and `status` (`healthy`, `wounded`, or `combat`). |
+|---------|--------|
+| `ATTACK <enemy>` | One round, both sides hit in initiative order. `405` if the target is not an enemy. |
+| `STATUS` | `hp`, `max_hp`, `status` (`healthy`, `wounded` or `combat`). |
+| `DEFEND` | No attack; block and prepare the next blow. |
+| `FLEE` | 70% chance to end the fight; otherwise the enemy gets a free hit. |
+| `REST` | In the safe room (Old Chapel), out of combat: back to full HP. |
+| `USE <item>` | Consume a healing item. In a fight it takes the round and the enemy hits afterwards. |
 
-### Additional rules
+### Death, healing and respawn
 
-- Players start with 100 HP.
-- The strongest weapon carried determines the weapon bonus. The Iron Sword provides +6 damage.
-- `MOVE` is rejected during combat with error `409`.
-- At 0 HP, a player respawns in the Old Chapel with 50 HP and keeps their items.
-- Brother Aldric fully heals players when they talk to him using `TALK`.
-- There is no other health regeneration.
+- Players start with 100 HP. At 0 HP they are moved to the Old Chapel with 50 HP and keep their items.
+- `REST` or `TALK` to Brother Aldric restores full HP; items restore part of it (ale 10, bread 20, Healing Potion 50). There is no other regeneration.
 
 ### Enemies
 
-| Enemy | HP | Base attack |
-|---|---:|---:|
-| Giant Rat | 12 | 3 |
-| Grey Wolf | 30 | 6 |
-| Restless Skeleton | 45 | 9 |
+| Enemy | HP | Attack | Initiative |
+|-------|---:|-------:|-----------:|
+| Giant Rat | 12 | 3 | 4 |
+| Grey Wolf | 30 | 6 | 3 |
+| Restless Skeleton | 45 | 9 | 0 |
 
-Enemies respawn with full HP after 30 seconds. Players in the same room share an enemy's HP.
+An enemy's HP is shared by everyone fighting it, and it counter-attacks only the player who acted. When nobody is fighting it any more it recovers fully. A defeated enemy respawns after 60 seconds.
 
-Other players in the room receive combat events:
+Other players in the room receive `EVT ROOM COMBAT` followed by `ATTACK`, `COUNTER`, `DEFEND`, `FLEE`, `VICTORY`, `DEATH` or `SPAWN`. The player who acted learns the result from the response. Every one of these events is logged.
 
-```text
-EVT COMBAT ATTACK
-EVT COMBAT COUNTER
-EVT COMBAT DEFEND
-EVT COMBAT DEFEATED
-EVT COMBAT DIED
-EVT COMBAT FLED
-```
-
-Each combat round is logged.
-
-**Design rationale:** The turn-based system is straightforward to follow over a text protocol, avoids timer-related race conditions, and makes defending, healing, and weapon selection meaningful decisions.
+**Design rationale:** a command per round is easy to follow over a text protocol and avoids timer races. Initiative makes enemies differ beyond their HP, `DEFEND` and `FLEE` give a choice other than attacking again, and `REST` guarantees recovery without any item.
 
 ## Quest System
 
@@ -258,7 +243,7 @@ The world contains three quests.
   - Otherwise returns error `406`.
 - Item objectives count the items currently held by the player. Dropping an item reduces progress.
 - Enemy defeats count only after the relevant quest has been accepted.
-- Group members in the same room share quest credit.
+- Everyone who fought a defeated enemy, and the group members of the player who finished it who are in the same room, share the quest credit.
 - Quest completion is validated by the server during hand-in.
 - Handed-in items are consumed and respawn at their original locations after 30 seconds, allowing other players to complete the quest.
 - `QUESTS` lists active and completed quests.
@@ -327,7 +312,7 @@ Logging runs in a background goroutine so disk or console output does not block 
 | Connections | `client_connected`, `client_disconnected`, `player_authenticated` |
 | Traffic | `command`, `response`, `invalid_input`, `malformed_command` |
 | World | `player_moved`, `item_taken`, `item_dropped`, `item_used`, `npc_talk`, `player_healed` |
-| Combat | `combat_round`, `player_died` |
+| Combat | `combat_attack`, `combat_counter`, `combat_defend`, `combat_flee`, `combat_victory`, `combat_death`, `enemy_respawned`, `player_respawned`, `player_rested` |
 | Quests | `quest_available`, `quest_active`, `quest_progress`, `quest_completed`, `item_rewarded` |
 | Groups | `group_created`, `group_invite`, `group_joined`, `group_left` |
 | Abuse protection | `rate_limited`, `command_refused`, `abuse_detected`, `slow_client_dropped` |
@@ -475,12 +460,16 @@ block
 run
 ```
 
-To test death and respawning, fight the skeleton:
+After a successful escape you stay in the room and can walk away.
+
+To test death and respawning, start from the Village Square, fight the skeleton until it wins, then recover:
 
 ```text
 w
 d
+kill skeleton
 status
+rest
 ```
 
 ### Manual quest testing

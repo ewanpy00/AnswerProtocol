@@ -49,8 +49,9 @@ var (
 	ErrRateLimited          = &ProtocolError{429, "RATE_LIMITED"}
 	ErrInternal             = &ProtocolError{500, "INTERNAL_ERROR"}
 	ErrInCombat             = &ProtocolError{409, "IN_COMBAT"}
-	ErrNotInCombat          = &ProtocolError{410, "NOT_IN_COMBAT"}
-	ErrNotUsable            = &ProtocolError{411, "ITEM_NOT_USABLE"}
+	ErrNotInCombat          = &ProtocolError{409, "NOT_IN_COMBAT"}
+	ErrNotSafeRoom          = &ProtocolError{409, "NOT_SAFE_ROOM"}
+	ErrNotUsable            = &ProtocolError{409, "ITEM_NOT_USABLE"}
 )
 
 var errorMap = []struct {
@@ -72,7 +73,9 @@ var errorMap = []struct {
 	{game.ErrNPCNotFound, ErrNPCNotFound},
 	{game.ErrNotUsable, ErrNotUsable},
 	{combat.ErrNotHostile, ErrNPCNotHostile},
+	{combat.ErrInCombat, ErrInCombat},
 	{combat.ErrNotInCombat, ErrNotInCombat},
+	{combat.ErrNotSafe, ErrNotSafeRoom},
 	{quest.ErrNoQuest, ErrNoQuest},
 }
 

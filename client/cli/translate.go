@@ -49,6 +49,7 @@ var aliases = map[string]string{
 	"flee":    "FLEE",
 	"run":     "FLEE",
 	"use":     "USE",
+	"drink":   "USE",
 	"hp":      "STATUS",
 	"ask":     "QUEST",
 	"journal": "QUESTS",
@@ -93,7 +94,8 @@ Items:     take <item>         drop <item>
 People:    talk <npc>          who
 Chat:      say <text> (room)   shout <text> (global)   party <text> (group)
 Groups:    group create        invite <player>   join <leader>   leave
-Combat:    attack <npc>   defend   flee   use <item>   status (hp)
+Combat:    attack <npc>   defend (block)   flee (run)   status (hp)
+Recovery:  rest (in the safe room)   use <item> (drink)
 Quests:    quest <npc> (ask): accept or hand in   quests (journal)
 Other:     quit
 Anything else is sent to the server as a raw RFC 42TAP command.`

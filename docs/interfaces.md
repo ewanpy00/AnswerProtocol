@@ -6,20 +6,22 @@ before making it.
 ## World
 
 `server/world.World` is the game world: `Room`, `Take`, `Drop`, `Inventory`,
-`Talk`, `RemovePlayer` for the basic commands, and `FindNPC`, `NPCAt`, `Damage`,
-`AttackBonus`, `Use`, `Count`, `Give`, `Consume`, `Quest`, `QuestsFrom` for
+`Talk`, `RemovePlayer` for the basic commands, and `FindNPC`,
+`SetNPCDefeated`, `AttackBonus`, `UseItem`, `Count`, `Give`, `Consume`, `Quest`, `QuestsFrom` for
 combat and quests. Its sentinel errors live in `server/game`.
 `server/demoworld` is a small world of the same type for the integration tests.
 
-`server/combat.System` and `server/quest.System` hold per-player state. They are
-not safe for concurrent use: the router runs one command at a time.
+`server/combat.Engine` holds HP and fights: `Attack`, `Defend`, `Flee`, `Rest`,
+`Use`, `Restore`, `Status`, `InCombat`, `Remove`; see `docs/combat.md`. It is safe
+for concurrent use. Kills reach the dispatcher as `combat.EventVictory` in
+`Router.onCombat`. `server/quest.System` holds quest progress and is not safe for
+concurrent use: the router runs one command at a time.
 
 ## Event hub (provided by Ivan)
 
 `server/events.Hub` tracks every player's room and group and delivers events.
-Game logic that needs to notify players (combat results, quest completion)
-uses `Hub.Announce`, `Hub.Send` and `Hub.Companions`, so that audiences stay
-consistent. Delivery never blocks.
+Game logic notifies players through `Hub.Send`, `Hub.SendRoom` and
+`Hub.Companions`, so that audiences stay consistent. Delivery never blocks.
 
 ## Logger (provided by Ivan)
 

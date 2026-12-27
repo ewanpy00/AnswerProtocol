@@ -8,7 +8,7 @@ import (
 
 const (
 	// QueueSize is the number of outgoing lines that may wait for a client.
-	QueueSize    = 256
+	QueueSize    = 1024
 	writeTimeout = 10 * time.Second
 	// lingerTimeout is how long a client has to close its side after us.
 	lingerTimeout = time.Second

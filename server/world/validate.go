@@ -144,7 +144,7 @@ func (v *validator) npc(key string, n npcDef) {
 	default:
 		v.errorf("%s.role: %q is not one of dialogue, quest_giver, enemy", field, n.Role)
 	}
-	if n.Stats.HP < 0 || n.Stats.Attack < 0 || n.Stats.Respawn < 0 {
+	if n.Stats.HP < 0 || n.Stats.Attack < 0 || n.Stats.Initiative < 0 {
 		v.errorf("%s.stats: negative values", field)
 	}
 	if len(n.Dialogue) == 0 {

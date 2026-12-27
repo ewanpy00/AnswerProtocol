@@ -2,7 +2,6 @@ package dispatch
 
 import (
 	"fmt"
-	"math/rand/v2"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +43,8 @@ type Options struct {
 	Now func() time.Time
 	// Roll returns a number in [0,n) for combat; random if nil.
 	Roll func(n int) int
+	// Combat overrides the engine built from the world and Roll, for tests.
+	Combat *combat.Engine
 }
 
 // handlerFunc executes a command and returns the data of the OK response.
@@ -61,7 +62,7 @@ type Router struct {
 	players *session.Registry
 	hub     *events.Hub
 	world   *world.World
-	combat  *combat.System
+	combat  *combat.Engine
 	quests  *quest.System
 	opts    Options
 	routes  map[string]route
@@ -70,6 +71,8 @@ type Router struct {
 	// see a half-applied change. Nothing under it blocks: sends and log
 	// records are only queued.
 	mu sync.Mutex
+	// victory is the enemy that fell during the current command, if any.
+	victory *combat.Event
 }
 
 // NewRouter returns a router with every command registered.
@@ -77,12 +80,12 @@ func NewRouter(log *logging.Logger, players *session.Registry, hub *events.Hub, 
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	if opts.Roll == nil {
-		opts.Roll = rand.IntN
+	if opts.Combat == nil {
+		opts.Combat = combat.New(w, combat.Options{Roll: opts.Roll})
 	}
 	r := &Router{
 		log: log, players: players, hub: hub, world: w, opts: opts,
-		combat: combat.New(w, opts.Roll), quests: quest.New(w),
+		combat: opts.Combat, quests: quest.New(w),
 	}
 	r.routes = map[string]route{
 		"CONNECT":   {handle: handleConnect, public: true},
@@ -99,11 +102,13 @@ func NewRouter(log *logging.Logger, players *session.Registry, hub *events.Hub, 
 		"ATTACK":    {handle: handleAttack},
 		"DEFEND":    {handle: handleDefend},
 		"FLEE":      {handle: handleFlee},
+		"REST":      {handle: handleRest},
 		"USE":       {handle: handleUse},
 		"STATUS":    {handle: handleStatus},
 		"QUEST":     {handle: handleQuest},
 		"QUESTS":    {handle: handleQuests},
 	}
+	r.combat.Listen(r.onCombat)
 	return r
 }
 

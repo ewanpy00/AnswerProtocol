@@ -8,7 +8,7 @@
 #              only handed out as quest rewards; attack_bonus and heal are
 #              optional effects
 #   npcs       NPC types; role is dialogue, quest_giver or enemy; an enemy has
-#              stats (hp, attack, respawn seconds); heals: true restores HP
+#              stats (hp, attack, initiative); heals: true restores HP
 #   quests     objective type is fetch, defeat or deliver
 #
 # Canonical IDs on the wire are "loc.<key>", "item.<key>" and "npc.<key>". A
@@ -157,7 +157,7 @@ items:
     name: "Iron Sword"
     description: "A plain, well-balanced blade from the village forge."
     obtainable: false
-    attack_bonus: 6
+    attack_bonus: 5
   coin:
     name: "Silver Coin"
     description: "A worn coin stamped with the old king's face."
@@ -209,6 +209,7 @@ npcs:
     stats:
       hp: 12
       attack: 3
+      initiative: 4
   wolf:
     name: "Grey Wolf"
     description: "A lean wolf with a torn ear and hungry eyes."
@@ -217,6 +218,7 @@ npcs:
     stats:
       hp: 30
       attack: 6
+      initiative: 3
   skeleton:
     name: "Restless Skeleton"
     description: "Old bones held together by spite."
@@ -225,6 +227,7 @@ npcs:
     stats:
       hp: 45
       attack: 9
+      initiative: 0
 
 quests:
   fetch_herbs:

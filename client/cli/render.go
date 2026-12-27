@@ -12,6 +12,10 @@ import (
 // renderEvent turns an event into one line for the user.
 func renderEvent(ev protocol.Event) string {
 	switch ev.Category + " " + ev.Type {
+	case "ROOM COMBAT":
+		if text, ok := renderCombatEvent(ev.Data); ok {
+			return text
+		}
 	case "ROOM PRESENCE":
 		action, who, _ := strings.Cut(ev.Data, " ")
 		switch action {
@@ -60,6 +64,9 @@ func renderResponse(resp protocol.Response) string {
 	switch {
 	case strings.HasPrefix(resp.Data, "{"):
 		if text, ok := renderRoom(resp); ok {
+			return text
+		}
+		if text, ok := renderCombat(resp); ok {
 			return text
 		}
 		if text, ok := renderObject(resp.Data); ok {

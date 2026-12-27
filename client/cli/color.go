@@ -45,6 +45,14 @@ func (p painter) event(ev protocol.Event, text string) string {
 	switch {
 	case ev.Type == "CHAT":
 		return p.chat(text)
+	case ev.Category == "ROOM" && ev.Type == "COMBAT":
+		switch kind, _, _ := strings.Cut(ev.Data, " "); kind {
+		case "DEATH":
+			return p.paint(bold+red, text)
+		case "VICTORY":
+			return p.paint(bold+green, text)
+		}
+		return p.paint(yellow, text)
 	case ev.Category == "COMBAT":
 		switch ev.Type {
 		case "DIED":
@@ -107,7 +115,7 @@ func (p painter) response(resp protocol.Response, text string) string {
 	switch {
 	case strings.Contains(resp.Data, `"status":"victory"`):
 		return p.paint(bold+green, text)
-	case strings.Contains(resp.Data, `"status":"defeat"`):
+	case strings.Contains(resp.Data, `"status":"defeated"`):
 		return p.paint(bold+red, text)
 	case strings.Contains(resp.Data, `"status":"completed"`):
 		return p.paint(bold+green, text)

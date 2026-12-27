@@ -60,8 +60,8 @@ type npcDef struct {
 type npcStats struct {
 	HP     int `yaml:"hp"`
 	Attack int `yaml:"attack"`
-	// Respawn is the number of seconds a defeated enemy stays away.
-	Respawn int `yaml:"respawn"`
+	// Initiative is added to the enemy's roll for who strikes first.
+	Initiative int `yaml:"initiative"`
 }
 
 type questDef struct {

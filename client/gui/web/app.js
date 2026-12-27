@@ -62,7 +62,7 @@ async function command(line) {
   const r = await run(line);
   const verb = line.split(" ")[0].toUpperCase();
   if (verb === "QUIT" && r.ok) return setConnected(false, "You left the game");
-  if (["MOVE", "TAKE", "DROP", "ATTACK", "DEFEND", "FLEE", "USE", "TALK", "QUEST"].includes(verb)) refresh();
+  if (["MOVE", "TAKE", "DROP", "ATTACK", "DEFEND", "FLEE", "REST", "USE", "TALK", "QUEST"].includes(verb)) refresh();
 }
 
 // refresh asks for a new view. Requests are merged, and rounds are spaced out

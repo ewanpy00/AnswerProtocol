@@ -58,9 +58,9 @@ type NPC struct {
 	Name        string
 	Description string
 	Role        Role
-	HP          int // current HP; enemies only
-	MaxHP       int // enemies only
+	HP          int // starting HP; enemies only
 	Attack      int // enemies only
+	Initiative  int // enemies only
 	Heals       bool
 }
 
@@ -102,8 +102,8 @@ type npc struct {
 	kind string
 	room string
 	line int // next dialogue line
-	hp   int
-	away time.Time // a defeated enemy is gone until then
+	// defeated NPCs are out of the game until they respawn.
+	defeated bool
 }
 
 // World is the game world loaded from a YAML file. It implements game.World;
@@ -124,11 +124,8 @@ type World struct {
 	npcs  map[string]*npc  // by instance ID
 }
 
-// Delays before something that left the game comes back.
-const (
-	itemRespawn         = 30 * time.Second
-	defaultEnemyRespawn = 30 * time.Second
-)
+// itemRespawn is how long a used or handed-in item stays away.
+const itemRespawn = 30 * time.Second
 
 // build turns a validated file into a world.
 func build(f *file) *World {
@@ -163,7 +160,7 @@ func build(f *file) *World {
 			w.items[newID(itemPrefix+kind, w.items)] = &item{kind: kind, room: id, home: id}
 		}
 		for _, kind := range l.NPCs {
-			w.npcs[newID(npcPrefix+kind, w.npcs)] = &npc{kind: kind, room: id, hp: f.NPCs[kind].Stats.HP}
+			w.npcs[newID(npcPrefix+kind, w.npcs)] = &npc{kind: kind, room: id}
 		}
 	}
 	for key, q := range f.Quests {
@@ -220,7 +217,7 @@ func (w *World) Room(id string) (game.RoomView, bool) {
 		}
 	}
 	for npcID, n := range w.npcs {
-		if n.room == id && w.present(n.away) {
+		if n.room == id && !n.defeated {
 			v.NPCs = append(v.NPCs, npcID)
 		}
 	}
@@ -302,47 +299,24 @@ func (w *World) FindNPC(roomID, ref string) (NPC, error) {
 	return w.snapshot(id), nil
 }
 
-// NPCAt returns the NPC with the instance ID if it is alive in the room.
-func (w *World) NPCAt(roomID, npcID string) (NPC, bool) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	n, ok := w.npcs[npcID]
-	if !ok || n.room != roomID || !w.present(n.away) {
-		return NPC{}, false
-	}
-	return w.snapshot(npcID), true
-}
-
 // snapshot copies the state of an NPC. The caller holds the lock.
 func (w *World) snapshot(id string) NPC {
 	n := w.npcs[id]
 	def := w.npcDefs[n.kind]
 	return NPC{
 		ID: id, Type: n.kind, Room: n.room, Name: def.Name, Description: def.Description,
-		Role: Role(def.Role), HP: n.hp, MaxHP: def.Stats.HP, Attack: def.Stats.Attack, Heals: def.Heals,
+		Role: Role(def.Role), HP: def.Stats.HP, Attack: def.Stats.Attack,
+		Initiative: def.Stats.Initiative, Heals: def.Heals,
 	}
 }
 
-// Damage takes HP from an enemy and returns what is left. At 0 the enemy
-// leaves the world; it returns with full HP after its respawn delay.
-func (w *World) Damage(npcID string, damage int) (left int, killed bool) {
+// SetNPCDefeated removes a defeated NPC from its room, or brings it back.
+func (w *World) SetNPCDefeated(id string, defeated bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	n, ok := w.npcs[npcID]
-	if !ok || !w.present(n.away) {
-		return 0, false
+	if n, ok := w.npcs[id]; ok {
+		n.defeated = defeated
 	}
-	n.hp -= damage
-	if n.hp > 0 {
-		return n.hp, false
-	}
-	def := w.npcDefs[n.kind]
-	delay := defaultEnemyRespawn
-	if def.Stats.Respawn > 0 {
-		delay = time.Duration(def.Stats.Respawn) * time.Second
-	}
-	n.hp, n.away = def.Stats.HP, w.now().Add(delay)
-	return 0, true
 }
 
 // AttackBonus returns the best attack bonus among the items the player holds.
@@ -356,21 +330,22 @@ func (w *World) AttackBonus(player string) int {
 	return best
 }
 
-// Use consumes a held item that heals and returns its ID and healing power.
-// The error is game.ErrNotInInventory or game.ErrNotUsable.
-func (w *World) Use(player, ref string) (string, int, error) {
+// UseItem consumes the healing item in the player's inventory that ref names
+// and returns its ID and type. The error is game.ErrNotInInventory if the
+// player has no such item and game.ErrNotUsable if the item cannot be used.
+func (w *World) UseItem(player, ref string) (string, ItemType, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	id, ok := w.findItem(ref, func(it *item) bool { return it.holder == player })
 	if !ok {
-		return "", 0, game.ErrNotInInventory
+		return "", ItemType{}, game.ErrNotInInventory
 	}
-	heal := w.types[w.items[id].kind].Heal
-	if heal == 0 {
-		return "", 0, game.ErrNotUsable
+	kind := w.types[w.items[id].kind]
+	if kind.Heal <= 0 {
+		return "", ItemType{}, game.ErrNotUsable
 	}
 	w.retire(id)
-	return id, heal, nil
+	return id, kind, nil
 }
 
 // SetClock replaces the clock that drives respawns, for tests.
@@ -514,7 +489,7 @@ func (w *World) findItem(ref string, ok func(*item) bool) (string, bool) {
 func (w *World) findNPC(roomID, ref string) (string, bool) {
 	var ids []string
 	for id, n := range w.npcs {
-		if n.room == roomID && w.present(n.away) && refers(ref, id, npcPrefix, n.kind, w.npcDefs[n.kind].Name) {
+		if n.room == roomID && !n.defeated && refers(ref, id, npcPrefix, n.kind, w.npcDefs[n.kind].Name) {
 			ids = append(ids, id)
 		}
 	}

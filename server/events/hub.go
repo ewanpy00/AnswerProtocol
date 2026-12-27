@@ -162,19 +162,20 @@ func (h *Hub) Chat(name, scope, message string) error {
 	return nil
 }
 
+// SendRoom delivers a line to everybody in the room, except the player with the
+// given name if there is one.
+func (h *Hub) SendRoom(room, line, except string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.sendRoom(room, line, h.members[key(except)])
+}
+
 // Send delivers a line to one player.
 func (h *Hub) Send(name, line string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	m, ok := h.members[key(name)]
 	return ok && m.out.Send(line)
-}
-
-// Announce delivers a line to every player in room except the one named.
-func (h *Hub) Announce(room, line, except string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.sendRoom(room, line, h.members[key(except)])
 }
 
 // Companions returns the names of the player's group members who are in the
